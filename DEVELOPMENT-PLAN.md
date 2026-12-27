@@ -155,16 +155,16 @@ one extra team.
 Still open, to settle before the event: one person can register any number of teams. The organizer can only
 catch it by hand for now.
 
-### Phase 21 — Sign-in and saving fixes
+Next, in order: clearing the test data from the live database, which also reopens registration; the open
+issue above; the dry run.
+
+## Phase 21: sign-in and saving fixes
 
 A write the database can never store no longer stops the saving, login attempts are limited even when sent
 together, a PIN reset ends the team's earlier sign-ins, suspended teams no longer size the bots, and a
 malformed database URL is not printed. No database migration.
 
 **Status:** built, waiting for audit. After it is deployed everyone has to log in again.
-
-Next, in order: clearing the test data from the live database, which also reopens registration; the open
-issue above; the dry run.
 
 ## In the event proposal but in no phase yet
 
