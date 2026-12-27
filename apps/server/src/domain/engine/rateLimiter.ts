@@ -26,6 +26,13 @@ export class RateLimiter {
     this.taken.set(key, [...this.recent(key, now), now]);
   }
 
+  /** Gives back one take made at `at`. */
+  release(key: string, at: number): void {
+    const taken = this.taken.get(key);
+    const index = taken?.indexOf(at) ?? -1;
+    if (index >= 0) taken!.splice(index, 1);
+  }
+
   private recent(key: string, now: number): number[] {
     return (this.taken.get(key) ?? []).filter((at) => now - at < this.windowMs);
   }

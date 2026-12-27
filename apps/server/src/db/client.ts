@@ -9,7 +9,13 @@ const SOCKET_TIMEOUT_S = 15;
 export function databaseUrl(extra: Record<string, string> = {}): string | undefined {
   const raw = process.env.DATABASE_URL;
   if (!raw) return undefined;
-  const url = new URL(raw);
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    // Node's own error quotes the URL, password included, and would reach the log.
+    throw new Error("DATABASE_URL is not a valid URL.");
+  }
   url.searchParams.set("options", `-c statement_timeout=${STATEMENT_TIMEOUT_MS}`);
   url.searchParams.set("socket_timeout", String(SOCKET_TIMEOUT_S));
   for (const [key, value] of Object.entries(extra)) url.searchParams.set(key, value);

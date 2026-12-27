@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
 import {
@@ -58,9 +58,17 @@ export function signToken(claims: TokenClaims, secret: string): string {
 
 /** Throws unless this server signed the token and it has not expired. */
 export function verifyToken(token: string, secret: string): TokenClaims {
-  const { entityId, role, teamName } = jwt.verify(token, secret, { algorithms: ["HS256"] }) as TokenClaims;
-  return { ...(typeof entityId === "string" && { entityId }), role, teamName };
+  const { entityId, role, teamName, pinStamp } = jwt.verify(token, secret, { algorithms: ["HS256"] }) as TokenClaims;
+  return {
+    ...(typeof entityId === "string" && { entityId }),
+    role,
+    teamName,
+    ...(typeof pinStamp === "string" && { pinStamp }),
+  };
 }
+
+/** Which PIN a token was issued under, so that a reset ends the tokens before it. Says nothing about the PIN. */
+const stampOf = (pinHash: string) => createHash("sha256").update(pinHash).digest("hex").slice(0, 16);
 
 // Asynchronous, so hashing never stalls the order path.
 const derive = promisify(scrypt) as (pin: string, salt: Buffer, length: number) => Promise<Buffer>;
@@ -128,6 +136,9 @@ function parseOrganizer(request: unknown): { name: string; teamCode: string; pas
 }
 
 export class AuthService {
+  /** By entity: the stamp of each team's PIN as last read, so checking a token never waits on the database. */
+  private pinStamps = new Map<string, string>();
+
   constructor(
     private deps: {
       entities: EntityService;
@@ -142,6 +153,25 @@ export class AuthService {
       isSuspended?: (entityId: string) => boolean;
     },
   ) {}
+
+  /** At boot, before any token is checked. */
+  async loadPinStamps(): Promise<void> {
+    for (const { entityId, pinHash } of await userRepo.findPinHashes()) {
+      if (entityId) this.pinStamps.set(entityId, stampOf(pinHash));
+    }
+  }
+
+  /**
+   * As `verifyToken`, and also throws for a team token issued under an earlier PIN. A reset made by
+   * script is seen here at the team's next login, or at the next boot.
+   */
+  verify(token: string): TokenClaims {
+    const claims = verifyToken(token, this.deps.secret);
+    if (claims.role === "participant" && claims.pinStamp !== this.pinStamps.get(claims.entityId ?? "")) {
+      throw new Error("The PIN has changed since this token was issued");
+    }
+    return claims;
+  }
 
   async register(request: AuthRequest): Promise<Session> {
     const { teamName, pin } = parseRequest(request);
@@ -172,7 +202,7 @@ export class AuthService {
 
     this.deps.entities.hydrate(entity);
     this.deps.onRegistered?.({ entityId: entity.id, name, teamCode });
-    return this.session({ entityId: entity.id, role: "participant", teamName: name });
+    return this.teamSession({ entityId: entity.id, role: "participant", teamName: name }, pinHash);
   }
 
   private async assertRegistering(): Promise<void> {
@@ -189,7 +219,7 @@ export class AuthService {
       throw new AuthError(401, WRONG_LOGIN);
     }
     if (user.role === "participant" && this.deps.isSuspended?.(user.entityId)) throw new AuthError(403, SUSPENDED_MESSAGE);
-    return this.session({ entityId: user.entityId, role: user.role, teamName: user.entity.name });
+    return this.teamSession({ entityId: user.entityId, role: user.role, teamName: user.entity.name }, user.pinHash);
   }
 
   async organizerLogin(request: unknown): Promise<Session> {
@@ -228,6 +258,12 @@ export class AuthService {
     if (!(await userRepo.updatePinHash(teamCode, pinHash))) {
       throw new AuthError(401, `No team named "${name}".`);
     }
+  }
+
+  private teamSession(claims: TokenClaims & { entityId: string }, pinHash: string): Session {
+    const pinStamp = stampOf(pinHash);
+    this.pinStamps.set(claims.entityId, pinStamp);
+    return this.session({ ...claims, pinStamp });
   }
 
   private session(claims: TokenClaims): Session {

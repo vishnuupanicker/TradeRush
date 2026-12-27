@@ -26,8 +26,10 @@ function reasonOf(error: unknown): string {
 /**
  * Saves writes with one writer, strictly first in first out, since each may depend on the ones
  * before it. Given a `batch`, writes that may join one are saved together with those waiting right
- * behind them, in one call that must save all or none; a retry passes exactly the same ones. A failed write is tried again, with backoff, until it is saved: never skipped, never
- * overtaken. Writes keep being accepted meanwhile.
+ * behind them, in one call that must save all or none; a retry passes exactly the same ones. A failed
+ * write is tried again, with backoff, until it is saved: never overtaken. Only a write `neverSaves`
+ * names, one no retry can help, is set aside and logged, so the writes behind it are still saved; a
+ * refused batch is saved one write at a time to find it. Writes keep being accepted meanwhile.
  *
  * An abandoned attempt may still commit later. That is safe: an order's write does nothing if the
  * order is already saved, and two attempts racing to insert it cannot both commit (its id is
@@ -59,6 +61,7 @@ export class WriteQueue<T> {
   constructor(
     private write: (entry: T) => Promise<void>,
     private batch?: Batch<T>,
+    private neverSaves: (error: unknown) => boolean = () => false,
   ) {}
 
   /** Writes not yet saved, including those being written. */
@@ -97,16 +100,23 @@ export class WriteQueue<T> {
 
   private async run(): Promise<void> {
     this.writing = true;
+    // Writes left from a refused batch, each to be saved alone.
+    let alone = 0;
     while (this.waiting.length > 0) {
       const started = Date.now();
       // Chosen once: a retry must save the same writes, however many have arrived since.
-      const entries = this.next();
+      const entries = alone > 0 ? [this.waiting[0]!.entry] : this.next();
       const save = () => (entries.length > 1 ? this.batch!.write(entries) : this.write(entries[0]!));
+      let refused: unknown;
       for (let wait = RETRY_FIRST_MS; ; wait = Math.min(wait * 2, RETRY_CAP_MS)) {
         try {
           await this.attempt(save);
           break;
         } catch (error) {
+          if (this.neverSaves(error)) {
+            refused = error;
+            break;
+          }
           // The message only: a write's contents stay out of the log.
           console.error(
             `Saving failed, retrying in ${wait}ms with ${this.size} writes waiting: ${reasonOf(error)}`,
@@ -114,6 +124,15 @@ export class WriteQueue<T> {
           await sleep(wait);
         }
       }
+      if (refused !== undefined && entries.length > 1) {
+        alone = entries.length;
+        continue;
+      }
+      if (refused !== undefined) {
+        const keys = this.waiting[0]!.keys.join(", ") || "none";
+        console.error(`A write was set aside, never to be saved (keys: ${keys}): ${reasonOf(refused)}`);
+      }
+      if (alone > 0) alone -= 1;
       this.estimateMs += ((Date.now() - started) / entries.length - this.estimateMs) * ESTIMATE_WEIGHT;
       for (let done = 0; done < entries.length; done += 1) this.finish();
     }

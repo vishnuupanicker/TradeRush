@@ -40,6 +40,8 @@ export interface TokenClaims {
   entityId?: string;
   role: Role;
   teamName: string;
+  /** A team token's mark of the PIN it was issued under. Absent for an organizer. */
+  pinStamp?: string;
 }
 
 export interface Order {

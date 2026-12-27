@@ -404,6 +404,33 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     });
   });
 
+  it("stops honouring a token once the team logs in with a reset PIN, across a restart too", async () => {
+    const old = (await auth.register({ teamName: name, pin: "123456" })).token;
+    expect(auth.verify(old).teamName).toBe(name);
+
+    // The reset is run by script, so by another process than the server.
+    const script = new AuthService({
+      entities: new EntityService(),
+      secret: SECRET,
+      isRegistrationOpen: async () => open,
+      listCompanies: async () => companies,
+    });
+    await script.resetPin(name, "654321");
+    const fresh = (await auth.login({ teamName: name, pin: "654321" })).token;
+    expect(() => auth.verify(old)).toThrow();
+    expect(auth.verify(fresh).teamName).toBe(name);
+
+    await script.loadPinStamps();
+    expect(() => script.verify(old)).toThrow();
+    expect(script.verify(fresh).teamName).toBe(name);
+
+    const { entityId } = verifyToken(fresh, SECRET);
+    const unstamped = signToken({ entityId, role: "participant", teamName: name }, SECRET);
+    expect(() => auth.verify(unstamped)).toThrow();
+    const organizer = signToken({ role: "admin", teamName: "Org" }, SECRET);
+    expect(auth.verify(organizer).role).toBe("admin");
+  });
+
   it("survives a restart", async () => {
     const { token } = await auth.register({ teamName: name, pin: "123456" });
     const entityId = verifyToken(token, SECRET).entityId!;

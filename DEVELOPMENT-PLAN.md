@@ -158,6 +158,14 @@ catch it by hand for now.
 Next, in order: clearing the test data from the live database, which also reopens registration; the open
 issue above; the dry run.
 
+## Phase 21: sign-in and saving fixes
+
+A write the database can never store no longer stops the saving, login attempts are limited even when sent
+together, a PIN reset ends the team's earlier sign-ins, suspended teams no longer size the bots, and a
+malformed database URL is not printed. No database migration.
+
+**Status:** built, waiting for audit. After it is deployed everyone has to log in again.
+
 ## In the event proposal but in no phase yet
 
 The proposal promises these. The owner needs to place each in a phase or drop it.

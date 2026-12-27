@@ -6,6 +6,8 @@ export class FeedRejected extends Error {
 }
 
 const REQUEST_ID_MAX = 64;
+/** What a UUID and a hand-written id need. An id is saved to the database, so nothing else gets through. */
+const REQUEST_ID_SHAPE = new RegExp(`^[A-Za-z0-9_-]{1,${REQUEST_ID_MAX}}$`);
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -14,8 +16,8 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function parseRequestId(payload: unknown): string {
   if (!isRecord(payload)) throw new FeedRejected("Malformed request.");
   const { requestId } = payload;
-  if (typeof requestId !== "string" || requestId.length < 1 || requestId.length > REQUEST_ID_MAX) {
-    throw new FeedRejected(`A request id of 1 to ${REQUEST_ID_MAX} characters is required.`);
+  if (typeof requestId !== "string" || !REQUEST_ID_SHAPE.test(requestId)) {
+    throw new FeedRejected(`A request id of 1 to ${REQUEST_ID_MAX} letters, digits, hyphens or underscores is required.`);
   }
   return requestId;
 }
@@ -29,7 +31,10 @@ export function parseStockId(value: unknown, stockIds: ReadonlySet<string>): str
 
 function text(value: unknown, max: number, message: string): string {
   const trimmed = typeof value === "string" ? value.trim() : "";
-  if (trimmed.length < 1 || trimmed.length > max) throw new FeedRejected(message);
+  // The database stores neither a NUL nor half of a surrogate pair.
+  if (trimmed.length < 1 || trimmed.length > max || trimmed.includes("\u0000") || /\p{Cs}/u.test(trimmed)) {
+    throw new FeedRejected(message);
+  }
   return trimmed;
 }
 

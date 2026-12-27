@@ -9,6 +9,7 @@ import * as feedRepo from "./db/repositories/feedRepo.js";
 import * as groupRepo from "./db/repositories/groupRepo.js";
 import * as saveWrite from "./db/repositories/saveWrite.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
+import { isDataError } from "./db/dataError.js";
 import { acquireServerLock } from "./db/serverLock.js";
 import { ROUND_BLOCK_MS, ROUND_BLOCKS, ROUND_BREAK_MS, ROUND_INTERMISSION_MS, ROUND_SESSIONS } from "@trade-rush/shared";
 import { BOT_TICK_MS, TRADE_HISTORY_LIMIT } from "./config/constants.js";
@@ -16,7 +17,7 @@ import * as tradeRepo from "./db/repositories/tradeRepo.js";
 import { broadcastFeedItem, broadcastGroups, broadcastMarketStatus, broadcastPortfolios, broadcastRound } from "./realtime/broadcast.js";
 import { SuspensionService } from "./services/suspensionService.js";
 import { RegistrationService } from "./services/registrationService.js";
-import { AuthService, verifyToken } from "./services/authService.js";
+import { AuthService } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
 import { buyRoom } from "./domain/regulator/floatCap.js";
 import { BotService } from "./services/botService.js";
@@ -67,7 +68,7 @@ async function bootstrap(): Promise<void> {
   const entities = new EntityService(gates);
   const market = new MarketService(marketRepo.readTradingOpen, marketRepo.openTrading);
   // One queue for orders, cancels and feed items, so they are saved in the order they happened.
-  const writes = new WriteQueue(saveWrite.save, saveWrite.batch);
+  const writes = new WriteQueue(saveWrite.save, saveWrite.batch, isDataError);
   const companies = await stockRepo.findAll();
   const openingPrice = new Map(companies.map((company) => [company.id, company.openingPrice]));
   // The last trade, for the ticker, the breaker and the bots. Wealth and risk read the mark: one trade cannot set it.
@@ -179,6 +180,8 @@ async function bootstrap(): Promise<void> {
     writes,
     requests: new RequestMemory(),
     changed: () => organizer.markDirty(),
+    // Asked only when the bots are created, after the suspensions below are replayed.
+    isSuspended: (entityId) => suspensions.isSuspended(entityId),
   });
   bots.restore((await feedRepo.findLatest("bots_switch"))?.on !== false);
 
@@ -207,6 +210,8 @@ async function bootstrap(): Promise<void> {
       organizer.markDirty();
     },
   });
+  // Before any socket or request is let in, so tokens from before a restart are checked too.
+  await auth.loadPinStamps();
   // Pushed to organizer sockets only, after any change and at most once a second.
   const organizer = new OrganizerStateService({
     isOpen: () => market.isOpen,
@@ -228,7 +233,7 @@ async function bootstrap(): Promise<void> {
     push: (state) => io.to(roleRoom("admin")).emit("admin:state", state),
   });
   const shared = {
-    verifyToken: (token: string) => verifyToken(token, env.jwtSecret),
+    verifyToken: (token: string) => auth.verify(token),
     corsOrigin: env.corsOrigin,
   };
 

@@ -35,6 +35,7 @@ feature count.
 | 17 | Fair market and safe stop | Merged. Its join codes were removed in phase 19 |
 | 18 | New visual theme | Merged |
 | 19 | Open registration: no join codes | Audit passed, merged on 2026-12-26 |
+| 21 | Sign-in and saving fixes | Built and tested locally. Not yet audited, merged or deployed |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -320,6 +321,8 @@ Because the database is shared:
 - A bot announcement lost in a crash is not posted again.
 - Halts are held in memory, so a restart lifts them. The round comes back paused, so nothing trades until it is resumed.
 - In a group, a five-figure "Value now" can wrap onto two lines in the My shares table on a laptop.
+- PINs such as `123456` are accepted. The login lockout slows guessing but does not stop it, and someone on
+  the same network as a team can still lock that team out for a minute at a time.
 - Orders carry no request id, so an order sent twice is placed twice. The web app does not resend; a
   participant's own script could.
 - There are no error alerts: someone has to watch the server log on the day.

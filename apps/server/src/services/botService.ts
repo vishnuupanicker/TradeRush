@@ -62,6 +62,8 @@ export class BotService {
       now?: () => number;
       /** Called after a bot placed orders, so a screen that shows the bots can refresh. */
       changed?: () => void;
+      /** A suspended team does not play, so it does not size the bots. */
+      isSuspended?: (entityId: string) => boolean;
     },
   ) {
     this.ids = deps.ids ?? BOT_IDS;
@@ -94,7 +96,7 @@ export class BotService {
   private async create(): Promise<FeedItem | null> {
     if (this.held()) return null;
     const { entities, companies } = this.deps;
-    const teams = entities.all().filter((entity) => !this.isBot(entity.id)).length;
+    const teams = entities.all().filter((entity) => !this.isBot(entity.id) && !this.deps.isSuspended?.(entity.id)).length;
     if (teams === 0) {
       console.log("No teams are registered, so no market bots were created.");
       return null;

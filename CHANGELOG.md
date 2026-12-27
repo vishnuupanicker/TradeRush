@@ -239,3 +239,12 @@ sent after closing is still refused before the slow PIN hash.
 
 Documentation only: the status page and the plan now show phases 15 to 19 as merged, the phase 13 migration
 as applied, and what is still to do on the live deployment, including clearing its test data.
+
+## Phase 21 — Sign-in and saving fixes
+
+A request id may hold only letters, digits, hyphens and underscores, and organizer text may not hold
+characters the database cannot store. A write the database refuses for its values is set aside and logged
+instead of holding up every write behind it. Login attempts are counted before the PIN is checked, per team
+and address, with a higher limit per team. A PIN reset ends the team's earlier sign-ins at its next login.
+Suspended teams no longer count towards the bots' capital, and a malformed `DATABASE_URL` is refused without
+being printed.

@@ -62,6 +62,9 @@ For a forgotten PIN:
 pnpm --filter @trade-rush/server team:reset-pin "<team name>" <new 6-digit PIN>
 ```
 
+The running server sees the reset when the team next logs in with the new PIN, and from then on refuses
+every sign-in made with the old one. Have the team log in straight away.
+
 ### Running the round
 
 The server keeps the event clock. Open the market first, then start the round once, at the start of
@@ -271,10 +274,11 @@ A team has one live connection: logging in again takes over, and the older conne
 
 ### Login lockout
 
-After 5 wrong PINs within a minute, login for that team name answers `429 Too many wrong attempts` for
-the rest of the minute; other teams are not affected. The organizer login is counted per address.
-Only a wrong PIN counts, not a malformed request or a taken name. The counts are kept in memory and
-reset on a restart.
+After 5 wrong PINs within a minute from one address, login for that team name from there answers
+`429 Too many wrong attempts`; after 20 from all addresses together, it does so everywhere. Other teams
+are not affected. The organizer login is counted per address, 5 a minute. An attempt is counted as it
+arrives and given back unless the PIN was wrong, so attempts sent together cannot all get through. A
+malformed request or a taken name does not count. The counts are kept in memory and reset on a restart.
 
 ### Breaks, groups and the company cap
 
@@ -368,7 +372,7 @@ database or is not empty. Supabase's own daily backups are a second copy, not a 
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.
 - The bots are created once, the first time the server sees the market open, and their capital is
-  sized from the number of teams registered then. With no teams they are not created. A restart
+  sized from the number of teams registered then, suspended ones left out. With no teams they are not created. A restart
   keeps them as they are and never creates them again. If creating them fails, the server logs it
   and tries again every 5 seconds.
 - Once everyone is in, compare the teams table with the people in the room and suspend any extra team.
