@@ -135,6 +135,15 @@ describe("BotService creation", () => {
     expect(announced).toHaveLength(1);
   });
 
+  it("gives back the ledgers the bots opened with, whatever they hold now, for a restart", async () => {
+    const { bots, entities } = await setup({ teams: 30 });
+    expect(bots.openingLedgers(30)).toEqual([]);
+    await bots.ensureCreated();
+    const opened = [entities.get(IDS.momentum), entities.get(IDS.contrarian)];
+    entities.commit([{ ...opened[0]!, cash: 5, holdings: { s1: 0, s2: 1 } }]);
+    expect(bots.openingLedgers(30)).toEqual(opened);
+  });
+
   it("sizes each bot from 3 teams as 24,000 cash and 6 shares", async () => {
     const { bots, entities } = await setup({ teams: 3 });
     await bots.ensureCreated();

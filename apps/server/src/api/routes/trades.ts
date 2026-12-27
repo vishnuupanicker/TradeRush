@@ -3,6 +3,8 @@ import { gzip } from "node:zlib";
 import { Router } from "express";
 import type { TokenClaims } from "@trade-rush/shared";
 import type { Trade } from "../../domain/engine/types.js";
+import { HISTORY_RATE_MAX, HISTORY_RATE_WINDOW_MS } from "../../config/constants.js";
+import { RateLimiter } from "../../domain/engine/rateLimiter.js";
 import { requireToken } from "../bearer.js";
 
 const compress = promisify(gzip);
@@ -13,9 +15,24 @@ export function tradeRoutes(deps: {
   listTrades: (stockId: string) => Promise<Trade[]>;
 }): Router {
   const router = Router();
+  const limiter = new RateLimiter(HISTORY_RATE_MAX, HISTORY_RATE_WINDOW_MS);
+  // Requests that arrive while a company is being read share that read. Nothing is kept afterwards.
+  const reading = new Map<string, Promise<Trade[]>>();
+  const read = (stockId: string): Promise<Trade[]> => {
+    let trades = reading.get(stockId);
+    if (!trades) {
+      trades = deps.listTrades(stockId).finally(() => reading.delete(stockId));
+      reading.set(stockId, trades);
+    }
+    return trades;
+  };
   router.get("/:stockId", requireToken(deps.verifyToken), (req, res, next) => {
-    deps
-      .listTrades(req.params.stockId!)
+    const { entityId, teamName } = res.locals.claims as TokenClaims;
+    if (!limiter.tryTake(entityId ?? `organizer:${teamName}`, Date.now())) {
+      res.status(429).json({ error: "Too many history requests. Wait a few seconds." });
+      return;
+    }
+    read(req.params.stockId!)
       .then(async (trades) => {
         res.vary("Accept-Encoding");
         if (!req.acceptsEncodings("gzip")) return res.json(trades);

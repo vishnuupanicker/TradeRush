@@ -40,6 +40,8 @@ export class RestartService {
       writes: WriteQueue<Write>;
       stockIds: string[];
       isSuspended(ownId: string): boolean;
+      /** Every team's and bot's ledger as the market opened, by the rules, for when none was saved. */
+      opening(): Entity[];
       /** Drops what was only true of the undone time: halts, margin calls, the bots' signals. */
       forget(): void;
       /** Tells every screen, once the restored state can be read back. */
@@ -89,10 +91,11 @@ export class RestartService {
    * Throws FeedRejected, changing nothing.
    */
   restore(session: number): void {
-    const saved = this.checkpoints.get(session);
-    if (!saved) {
-      throw new FeedRejected(session === 0 ? "There is no opening position to go back to." : `Session ${session} has not started yet.`);
-    }
+    // Session 1 opens the event, so both can start from the opening position. A round that was already
+    // running when starting points began to be saved has neither: it is rebuilt from the rules.
+    const saved =
+      this.checkpoints.get(session) ?? (session <= 1 ? (this.checkpoints.get(0) ?? this.openingCheckpoint()) : undefined);
+    if (!saved) throw new FeedRejected(`Session ${session} has not started yet.`);
     const regrouped = saved.groups.flatMap((group) => group.members).find(({ entityId }) => this.deps.isSuspended(entityId));
     if (regrouped) throw new FeedRejected(`Reinstate ${this.deps.groups.nameOf(regrouped.entityId)} first: it was in a group then.`);
 
@@ -127,6 +130,11 @@ export class RestartService {
   /** Resolves once every screen has been told about the latest restart. */
   settled(): Promise<void> {
     return this.finishing;
+  }
+
+  /** The event as it opened: every ledger as given, no groups, and no trade before the restart. */
+  private openingCheckpoint(): Checkpoint {
+    return { at: 0, ledgers: this.deps.opening(), groups: [], trades: {} };
   }
 
   private record(postedAt: number, details: object): void {

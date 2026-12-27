@@ -4,6 +4,7 @@
  */
 export class RateLimiter {
   private taken = new Map<string, number[]>();
+  private sweptAt = 0;
 
   constructor(
     private max: number,
@@ -21,8 +22,14 @@ export class RateLimiter {
     return this.recent(key, now).length >= this.max;
   }
 
+  /** Keys held. */
+  get size(): number {
+    return this.taken.size;
+  }
+
   /** Counts one take, whether or not the key is full. */
   record(key: string, now: number): void {
+    this.sweep(now);
     this.taken.set(key, [...this.recent(key, now), now]);
   }
 
@@ -31,6 +38,16 @@ export class RateLimiter {
     const taken = this.taken.get(key);
     const index = taken?.indexOf(at) ?? -1;
     if (index >= 0) taken!.splice(index, 1);
+    if (taken?.length === 0) this.taken.delete(key);
+  }
+
+  /** Once a window, forgets keys with nothing left in it: a key may be a name a caller made up. */
+  private sweep(now: number): void {
+    if (now - this.sweptAt < this.windowMs) return;
+    this.sweptAt = now;
+    for (const [key, takes] of this.taken) {
+      if (takes.every((at) => now - at >= this.windowMs)) this.taken.delete(key);
+    }
   }
 
   private recent(key: string, now: number): number[] {

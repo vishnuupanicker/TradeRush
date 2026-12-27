@@ -64,3 +64,11 @@ export const LEDGER_EVENTS = [
 export const ROUND_TICK_MS = 1000;
 export const ROUND_SAVE_MS = 10_000;
 export type LedgerEventType = (typeof LEDGER_EVENTS)[number];
+
+/** Resting orders one ledger may have at once. Every order is checked against all of them. */
+export const OPEN_ORDERS_MAX = 50;
+/** History reads one login may ask for in a window. The web app asks once per company per login. */
+export const HISTORY_RATE_MAX = 30;
+export const HISTORY_RATE_WINDOW_MS = 10_000;
+/** The largest socket message read. The longest the app sends, a news item, is under 3 kB. */
+export const SOCKET_MESSAGE_MAX_BYTES = 16 * 1024;

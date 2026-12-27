@@ -52,4 +52,14 @@ describe("RateLimiter failure counting", () => {
     limiter.record("a", 1);
     expect(limiter.isFull("a", 2)).toBe(true);
   });
+
+  it("forgets a key once its takes have aged out, so made-up names do not pile up", () => {
+    const limiter = new RateLimiter(2, 1000);
+    for (let i = 0; i < 100; i++) limiter.record(`name-${i}`, 0);
+    expect(limiter.size).toBe(100);
+    limiter.record("later", 2000);
+    expect(limiter.size).toBe(1);
+    limiter.release("later", 2000);
+    expect(limiter.size).toBe(0);
+  });
 });

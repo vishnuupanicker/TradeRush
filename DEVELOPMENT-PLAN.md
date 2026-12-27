@@ -164,7 +164,15 @@ A write the database can never store no longer stops the saving, login attempts 
 together, a PIN reset ends the team's earlier sign-ins, suspended teams no longer size the bots, and a
 malformed database URL is not printed. No database migration.
 
-**Status:** built, waiting for audit. After it is deployed everyone has to log in again.
+**Status:** merged on 2026-12-27. After it is deployed everyone has to log in again.
+
+## Phase 22: restart fix and request limits
+
+Restarting the event or session 1 works when no starting point was saved. Trade history requests, open
+orders and socket message size are limited, and the local database listens on this machine only. No
+database migration.
+
+**Status:** built, waiting for audit.
 
 ## In the event proposal but in no phase yet
 

@@ -554,8 +554,13 @@ describe("margin calls, adversarial cases", () => {
     const chain = Array.from({ length: 8 }, (_, i): Seed => ({
       id: `c${i}`, cash: 0, debt: Math.round(4 * (99.95 - 0.2 * i) * 100) / 100, holdings: { s1: 6 },
     }));
-    const m = await market([{ id: "x", cash: 1_000_000 }, { id: "y", cash: 0, holdings: { s1: 10 } }, ...[...chain].reverse()]);
-    for (let level = 0; level < 60; level += 1) m.orders.place(m.order(`bid${level}`, "x", "buy", 1, Math.round((99.9 - 0.1 * level) * 100) / 100));
+    // Two buyers, so that neither passes the limit on open orders.
+    const buyers = [{ id: "x", cash: 1_000_000 }, { id: "z", cash: 1_000_000 }];
+    const m = await market([...buyers, { id: "y", cash: 0, holdings: { s1: 10 } }, ...[...chain].reverse()]);
+    for (let level = 0; level < 60; level += 1) {
+        const price = Math.round((99.9 - 0.1 * level) * 100) / 100;
+      m.orders.place(m.order(`bid${level}`, level % 2 ? "z" : "x", "buy", 1, price));
+    }
     const net = netPaise(m.entities);
     const round = vi.spyOn(m.calls as unknown as { round: () => boolean }, "round");
 

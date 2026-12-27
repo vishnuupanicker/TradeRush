@@ -35,7 +35,8 @@ feature count.
 | 17 | Fair market and safe stop | Merged. Its join codes were removed in phase 19 |
 | 18 | New visual theme | Merged |
 | 19 | Open registration: no join codes | Audit passed, merged on 2026-12-26 |
-| 21 | Sign-in and saving fixes | Built and tested locally. Not yet audited, merged or deployed |
+| 21 | Sign-in and saving fixes | Audit passed, merged on 2026-12-27 |
+| 22 | Restart fix and request limits | Built and tested locally. Not yet audited, merged or deployed |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -294,7 +295,13 @@ State on 27 December 2026:
 - **The live database holds test data:** the market is recorded as open, so registration is closed; a seventh
   company, `Test stock`, would be shown and handed to every new team; and there are old test ledgers.
 - **Restart event is refused** ("There is no opening position to go back to."), because this round began
-  before the server saved starting points. It would not reopen registration either.
+  before the server saved starting points. Phase 22 fixes this in code. On 27 December the two missing
+  starting points (the event and session 1) were also added to the database by hand, so both restarts
+  should work once the Render service has restarted and loaded them; this has not been confirmed on the
+  live server. A restart does not reopen registration.
+- **Remove those two `checkpoint` rows before registration is reopened.** While they are there, the next
+  market opening keeps them and does not save its own starting point.
+- The owner treats this database as the development database.
 - `db:deploy` needs `DIRECT_URL`. An `apps/server/.env` without it fails; give it the same value as
   `DATABASE_URL`.
 

@@ -144,7 +144,13 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
     // One live connection per team, so each of the 60 is its own team (in memory only: nothing here saves them).
     const teams = Array.from({ length: PARTICIPANTS }, (_, n) => `fan-${n}-${randomUUID()}`);
     for (const id of teams) market!.entities.hydrate({ id, cash: 0, debt: 0, holdings: {}, averageCost: {} });
-    const participants = await Promise.all(teams.map((id) => connect(participantToken(id))));
+    // In tens: all at once, a connection can fail on a busy machine, and a socket that is still
+    // reconnecting misses the broadcast under test.
+    const participants: Awaited<ReturnType<typeof connect>>[] = [];
+    for (let from = 0; from < teams.length; from += 10) {
+      const batch = teams.slice(from, from + 10).map((id) => connect(participantToken(id)));
+      participants.push(...(await Promise.all(batch)));
+    }
     let release!: () => void;
     hold = new Promise((resolve) => (release = resolve));
 

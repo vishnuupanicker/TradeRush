@@ -121,6 +121,11 @@ database but the app no longer shows them. A restart is refused while a team it 
 group is suspended. If you go back into an earlier session's trading block, the later session takes a
 new starting point when it next begins.
 
+A round that was already running when the server began to save starting points has none. Restarting the
+event, or session 1, then rebuilds the opening position from the rules: every team gets ₹80,000 and 20
+shares of each company, groups are dissolved, the bots are sized again from the teams not suspended, and
+every earlier trade is undone. Sessions 2 and 3 cannot be rebuilt this way.
+
 The other controls from a terminal:
 
 ```bash
@@ -271,6 +276,10 @@ kind, cancels included (`MESSAGE_RATE_MAX`), from the web app or a script. A ref
 `{ ok: false, error, code: "rate_limited" }`; wait a moment and send again. Organizers are not limited.
 A team has one live connection: logging in again takes over, and the older connection is told
 `session:replaced`, closed, and does not reconnect.
+
+A team, or a group, may have at most 50 orders open at once; a further limit order is refused until one
+is cancelled or filled. One login may ask for trade history 30 times in 10 seconds, then gets `429`. A
+socket message over 16 kB drops the connection.
 
 ### Login lockout
 
