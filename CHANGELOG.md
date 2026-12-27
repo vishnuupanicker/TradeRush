@@ -234,3 +234,8 @@ A team name and a PIN are enough to register again. The join codes of phase 17 a
 and their table, which never reached the shared database. Nothing stops one person from registering several
 teams, so check the teams table before opening the market and suspend any that are not real. A registration
 sent after closing is still refused before the slow PIN hash.
+
+## Phase 20 — Deployment status notes
+
+Documentation only: the status page and the plan now show phases 15 to 19 as merged, the phase 13 migration
+as applied, and what is still to do on the live deployment, including clearing its test data.

@@ -115,22 +115,22 @@ Verify: a complete mock event on the deployed instance, start to finish.
 
 ## Phase 14: quality audit and optimisation
 
-**Status:** built on its own branch. The open items, in order, are at the end of
+**Status:** merged. The open items, in order, are at the end of
 [QUALITY-AUDIT.md](QUALITY-AUDIT.md); the first is the deployed dry run, restore test and venue test.
 
 ## Phase 15: shared trading in groups, sized for 60 logins
 
-**Status:** built on its own branch. Each student has one login and 60 are expected. Every member of a
+**Status:** merged. Each student has one login and 60 are expected. Every member of a
 group trades, borrows and repays with the shared money, so nobody waits while a captain plays.
 
 ## Phase 16: organizer back and restart controls
 
-**Status:** built on its own branch. The organizer can move the clock back a step (clock only), and
+**Status:** merged. The organizer can move the clock back a step (clock only), and
 restart a session or the whole event (money, shares and prices too). Use a restart once in the dry run.
 
 ## Phase 17: fair market and safe stop
 
-**Status:** built on its own branch, waiting for audit. No order may be more than 10% from the recent
+**Status:** merged. No order may be more than 10% from the recent
 price, wealth is counted at an average price, members of a group are ranked by their own share, the final
 standings are saved at the bell, and one press stops trading.
 
@@ -138,7 +138,7 @@ Verify: in the dry run, tell ten people to cheat and see that nobody gains by it
 
 ## Phase 18: new visual theme
 
-**Status:** built on its own branch. The dark look is replaced in the whole app, the order book is drawn as
+**Status:** merged. The dark look is replaced in the whole app, the order book is drawn as
 blocks, and the login page is a full front page that explains the game. No rule changed.
 
 Verify: in the dry run, ask a few students who have never traded what the black, white and yellow blocks
@@ -146,7 +146,7 @@ mean, and look at the screens on real phones and in the hall's light.
 
 ## Phase 19: open registration
 
-**Status:** built on its own branch. The owner dropped the join codes of phase 17: a team name and a PIN are
+**Status:** merged. The owner dropped the join codes of phase 17: a team name and a PIN are
 enough to register.
 
 Verify: in the dry run, register everyone, compare the teams table with the people in the room, and suspend
@@ -155,7 +155,8 @@ one extra team.
 Still open, to settle before the event: one person can register any number of teams. The organizer can only
 catch it by hand for now.
 
-Next, in order: the audit and merge of phase 19; deploying the server; the open issue above; the dry run.
+Next, in order: clearing the test data from the live database, which also reopens registration; the open
+issue above; the dry run.
 
 ## In the event proposal but in no phase yet
 
