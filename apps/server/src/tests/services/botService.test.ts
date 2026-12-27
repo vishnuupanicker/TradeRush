@@ -44,7 +44,7 @@ const order = (entityId: string, stockId: string, side: Order["side"], price: nu
   id: `o${(sequence += 1)}`, entityId, stockId, side, type: "limit", price, quantity, filledQuantity: 0, status: "open", createdAt: Date.now(),
 });
 
-async function setup({ teams = 30, seed = 1 } = {}) {
+async function setup({ teams = 30, seed = 1, suspended = [] as string[] } = {}) {
   vi.useFakeTimers({ now: T0 });
   vi.mocked(entityRepo.createFixed).mockClear().mockResolvedValue(true);
   const pushed: Write[] = [];
@@ -79,6 +79,7 @@ async function setup({ teams = 30, seed = 1 } = {}) {
   for (const { id } of COMPANIES) await orders.rehydrate(id);
   const bots: BotService = new BotService({
     orders, entities, feed, companies: COMPANIES, priceOf, writes, requests: new RequestMemory(), ids: IDS, random: mulberry32(seed),
+    isSuspended: (id) => suspended.includes(id),
   });
   const executed: SubmitOrderResult[] = [];
   orders.onExecuted((result) => executed.push(result));
@@ -93,6 +94,15 @@ afterEach(() => {
 });
 
 describe("BotService creation", () => {
+  it("leaves suspended teams out when sizing the bots", async () => {
+    const suspended = Array.from({ length: 10 }, (_, i) => `team-${i + 1}`);
+    const { bots, entities } = await setup({ teams: 30, suspended });
+    await bots.ensureCreated();
+    // 20 teams still play, so each bot gets two team starts.
+    expect(entities.get(IDS.momentum).cash).toBe(160_000);
+    expect(entities.get(IDS.contrarian).cash).toBe(160_000);
+  });
+
   it("sizes each bot from 30 teams as 3 team starts, creates both rows, and posts the notice once", async () => {
     const { bots, entities, announced } = await setup({ teams: 30 });
 

@@ -42,4 +42,14 @@ describe("RateLimiter failure counting", () => {
     expect(limiter.isFull("b", 500)).toBe(false);
     expect(limiter.isFull("a", 1005)).toBe(false);
   });
+
+  it("gives a take back, one at a time", () => {
+    const limiter = new RateLimiter(2, 1000);
+    limiter.record("a", 0);
+    limiter.record("a", 0);
+    limiter.release("a", 0);
+    expect(limiter.isFull("a", 1)).toBe(false);
+    limiter.record("a", 1);
+    expect(limiter.isFull("a", 2)).toBe(true);
+  });
 });

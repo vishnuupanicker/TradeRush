@@ -57,7 +57,10 @@ synchronously, so it runs whole between any two other changes. The answer goes o
 write is queued.
 
 `services/writeQueue.ts` has a single writer that saves strictly first in, first out. A failed write
-is retried with backoff until it succeeds; it is never skipped or overtaken. A normal stop drains the
+is retried with backoff until it succeeds; it is never overtaken. The one exception is a write whose values
+the database can never store (SQLSTATE class 22, `db/dataError.ts`): it is set aside and logged, so the
+writes behind it are still saved, and a refused batch is saved one write at a time to find it. Request ids
+and organizer text are also checked on the way in, so such a value should not get this far. A normal stop drains the
 queue (up to 20 seconds). An error that nothing caught stops the server the same way, then exits
 with a failure so the host restarts it. A process that is killed loses the writes still waiting.
 
@@ -109,7 +112,7 @@ standings. Going back or restarting drops the copy. The browser turns it into a 
 
 | Service | Job |
 | --- | --- |
-| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 12 hours. Registration is refused, before the slow hash, once the market is open or while the organizer has paused it |
+| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 12 hours. A team token carries a stamp of the PIN hash, checked against the server's own copy (loaded at boot, updated at each login), so a PIN reset ends earlier tokens once the team logs in again. Registration is refused, before the slow hash, once the market is open or while the organizer has paused it |
 | `registrationService` | The organizer's pause on registration (`admin:registration`), kept in memory, saved as a `registration_switch` event-log row, restored at boot; refused once the market is open |
 | `marketService` | Whether trading is open; opening it once, from the console or the terminal |
 | `orderService` | Books, matching, settlement, recent trades (300 per company) |
@@ -118,7 +121,7 @@ standings. Going back or restarting drops the copy. The browser turns it into a 
 | `marginCallService` | Finds teams below the maintenance ratio and closes positions |
 | `marks` | The mark of each company, worked out once per change of its trades |
 | `haltService` | Circuit breaker, price band and manual halts |
-| `botService` | The momentum and contrarian bots; `snapshot()` feeds the organizer's Bots page |
+| `botService` | The momentum and contrarian bots, sized once from the teams that are not suspended; `snapshot()` feeds the organizer's Bots page |
 | `groupService` | Breaks, merges and splits |
 | `feedService` | News, rumours, dividends |
 | `organizerStateService` | The organizer console's snapshot, at most once a second, including the count of unsaved writes (pushed until it reaches zero) |
@@ -207,9 +210,10 @@ and the state is loaded. This lets Render stop the old server, which frees the l
 oldest first, because the socket sends only the latest `RECENT_TRADES_LIMIT`. The web app fetches it once
 per company per login and merges by trade id.
 
-**Login lockout.** `api/loginGuard.ts` counts wrong-PIN answers (401) with the same `RateLimiter`: per team
-name on `/api/auth/login`, per address on `/api/auth/organizer`, 5 a minute, then 429. The server sets
-`trust proxy` so the address is the caller's behind Render. Counts are in memory.
+**Login lockout.** `api/loginGuard.ts` limits wrong-PIN answers (401) a minute with the same `RateLimiter`:
+on `/api/auth/login` 5 per team name and address and 20 per team name, on `/api/auth/organizer` 5 per
+address, then 429. An attempt is counted before the PIN is hashed and given back unless it was wrong. The
+server sets `trust proxy` so the address is the caller's behind Render. Counts are in memory.
 
 **Suspension.** `services/suspensionService.ts` holds the set of teams the organizer has suspended. Suspending
 needs the typed word and a team on its own ledger (a group is split first); it cancels the team's open orders,

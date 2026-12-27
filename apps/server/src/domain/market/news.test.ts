@@ -36,6 +36,13 @@ describe("parsePost", () => {
     ["a numeric request id", { ...valid, requestId: 7 }],
     ["an empty request id", { ...valid, requestId: "" }],
     ["a request id over 64 characters", { ...valid, requestId: "r".repeat(65) }],
+    // The database cannot store these, and a write it refuses holds up every write behind it.
+    ["a request id with a NUL", { ...valid, requestId: "r\u0000" }],
+    ["a request id with half a surrogate pair", { ...valid, requestId: "r\ud800" }],
+    ["a request id with a space", { ...valid, requestId: "r 1" }],
+    ["a headline with a NUL", { ...valid, headline: "Nexora\u0000wins" }],
+    ["a headline with half a surrogate pair", { ...valid, headline: "Nexora \ud83d" }],
+    ["a body with a NUL", { ...valid, body: "a\u0000b" }],
     ["no headline", { requestId: "r" }],
     ["a blank headline", { ...valid, headline: "   " }],
     ["a headline over the limit", { ...valid, headline: "h".repeat(FEED_HEADLINE_MAX + 1) }],
@@ -48,6 +55,10 @@ describe("parsePost", () => {
     ["a non-string company", { ...valid, stockId: 1 }],
   ])("refuses %s", (_case, payload) => {
     expect(() => parsePost(payload, STOCKS)).toThrow(FeedRejected);
+  });
+
+  it("keeps a whole emoji", () => {
+    expect(parsePost({ ...valid, headline: "Up \u{1F680}" }, STOCKS).headline).toBe("Up \u{1F680}");
   });
 
   it("says what was wrong", () => {

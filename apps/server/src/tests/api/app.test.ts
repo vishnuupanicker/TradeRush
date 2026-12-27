@@ -34,8 +34,12 @@ const fail: Record<string, Error> = {
   wrong: new AuthError(401, "Wrong team name or PIN."),
   broken: new Error("database said 123456"),
 };
+let checked = 0;
 async function outcome(teamName: string): Promise<Session> {
-  const error = fail[teamName];
+  checked += 1;
+  // A wrong PIN that takes as long to refuse as a real hash does.
+  if (teamName.startsWith("guess")) await new Promise((resolve) => setTimeout(resolve, 50));
+  const error = teamName.startsWith("guess") ? fail.wrong : fail[teamName];
   if (error) throw error;
   return session;
 }
@@ -111,6 +115,33 @@ describe("HTTP API", () => {
     const login = (name: string) => post("/api/auth/organizer", JSON.stringify({ name, passphrase: "x".repeat(12) }));
     for (let i = 0; i < 4; i++) await expect(login("wrong")).resolves.toMatchObject({ status: 401 });
     await expect(login("Org")).resolves.toMatchObject({ status: 429 });
+  });
+
+  const loginFrom = (address: string, teamName: string) =>
+    call("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": address },
+      body: JSON.stringify({ teamName, pin: "123456" }),
+    });
+
+  it("checks only 5 PINs when many wrong attempts arrive together", async () => {
+    const before = checked;
+    const answers = await Promise.all(Array.from({ length: 50 }, () => loginFrom("10.0.0.1", "guess together")));
+    expect(answers.filter((a) => a.status === 401)).toHaveLength(5);
+    expect(answers.filter((a) => a.status === 429)).toHaveLength(45);
+    expect(checked - before).toBe(5);
+  });
+
+  it("does not count right PINs, however many", async () => {
+    for (let i = 0; i < 25; i++) await expect(loginFrom("10.0.0.2", "Right")).resolves.toMatchObject({ status: 200 });
+  });
+
+  it("keeps one address's wrong PINs from locking a team out elsewhere, up to 20 for the team", async () => {
+    for (const address of ["10.1.0.1", "10.1.0.2", "10.1.0.3", "10.1.0.4"]) {
+      for (let i = 0; i < 5; i++) await expect(loginFrom(address, "guess spread")).resolves.toMatchObject({ status: 401 });
+      await expect(loginFrom(address, "guess spread")).resolves.toMatchObject({ status: 429 });
+    }
+    await expect(loginFrom("10.1.0.5", "guess spread")).resolves.toMatchObject({ status: 429 });
   });
 
   it("maps each refusal to its status and message", async () => {

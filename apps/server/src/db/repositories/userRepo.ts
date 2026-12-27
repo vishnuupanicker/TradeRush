@@ -10,6 +10,11 @@ export function findByTeamCode(teamCode: string) {
   });
 }
 
+/** Every account's PIN hash, by entity: what team tokens are checked against. */
+export function findPinHashes() {
+  return prisma.user.findMany({ select: { entityId: true, pinHash: true } });
+}
+
 /**
  * Creates the user, their entity and its positions in one nested write.
  * Returns null, with nothing written, if the team code is already taken.

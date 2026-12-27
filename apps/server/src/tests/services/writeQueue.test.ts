@@ -19,6 +19,55 @@ describe("WriteQueue", () => {
     vi.restoreAllMocks();
   });
 
+  const refusal = new Error("cannot be stored");
+  const isRefusal = (error: unknown) => error === refusal;
+
+  it("sets aside a write the database can never store, saves the rest, and frees its keys", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const saved: string[] = [];
+    const queue = new WriteQueue(
+      async (entry: string) => {
+        if (entry === "bad") throw refusal;
+        saved.push(entry);
+      },
+      undefined,
+      isRefusal,
+    );
+    const done: string[] = [];
+    queue.onSaved = (key) => done.push(key);
+    queue.push("a", ["one"]);
+    queue.push("bad", ["two"]);
+    queue.push("c", ["three"]);
+    await queue.flush();
+
+    expect(saved).toEqual(["a", "c"]);
+    expect(queue.size).toBe(0);
+    expect(done).toEqual(["one", "two", "three"]);
+    expect(queue.waitMs("two")).toBe(0);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining("set aside"));
+  });
+
+  it("saves a refused batch one write at a time, so only the bad one is lost", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const calls: string[][] = [];
+    const save = async (entries: string[]) => {
+      if (entries.includes("bad")) throw refusal;
+      calls.push(entries);
+    };
+    const queue = new WriteQueue(
+      (entry: string) => save([entry]),
+      { size: 10, joins: () => true, write: save },
+      isRefusal,
+    );
+    ["a", "b", "bad", "c"].forEach((entry) => queue.push(entry));
+    await queue.flush();
+    expect(calls).toEqual([["a"], ["b"], ["c"]]);
+
+    ["d", "e", "f"].forEach((entry) => queue.push(entry));
+    await queue.flush();
+    expect(calls.slice(3)).toEqual([["d"], ["e", "f"]]);
+  });
+
   it("writes one at a time, first in first out", async () => {
     const { write, started, releaseNext } = gated();
     const queue = new WriteQueue(write);

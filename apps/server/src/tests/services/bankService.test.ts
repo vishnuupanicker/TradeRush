@@ -317,11 +317,12 @@ describe("BankService loan request ids", () => {
     ["empty", { requestId: "", amount: 100 }],
     ["over 64 characters", { requestId: "x".repeat(65), amount: 100 }],
     ["not text", { requestId: 7, amount: 100 }],
+    ["not storable", { requestId: "r\u0000", amount: 100 }],
   ])("refuses a request id that is %s, as a plain refusal, changing nothing", (_case, payload) => {
     const { bank, entities, pushed } = twoTeams();
     const before = entities.get("a");
     for (const kind of ["borrow", "repay"] as const) {
-      expect(() => bank[kind]("a", payload)).toThrow(new OrderRejected("A request id of 1 to 64 characters is required."));
+      expect(() => bank[kind]("a", payload)).toThrow(new OrderRejected("A request id of 1 to 64 letters, digits, hyphens or underscores is required."));
     }
     expect(entities.get("a")).toBe(before);
     expect(pushed).toEqual([]);
