@@ -255,3 +255,9 @@ Restarting the event or session 1 works for a round that was already running whe
 be saved: the opening position is rebuilt from the rules. One login may ask for trade history 30 times in 10
 seconds, a team may have 50 orders open, a socket message is at most 16 kB, the login limiter forgets old
 keys, and the local compose database listens on this machine only.
+
+## Phase 23 — Bots trade only with teams
+
+A market bot's order no longer fills the other bot's: it takes only what teams offer ahead of that order,
+and a quote clears the other bot's order out of its way. With no team trading the bots offer prices and no
+trade happens.

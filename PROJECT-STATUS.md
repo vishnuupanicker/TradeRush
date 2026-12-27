@@ -36,7 +36,8 @@ feature count.
 | 18 | New visual theme | Merged |
 | 19 | Open registration: no join codes | Audit passed, merged on 2026-12-26 |
 | 21 | Sign-in and saving fixes | Audit passed, merged on 2026-12-27 |
-| 22 | Restart fix and request limits | Built and tested locally. Not yet audited, merged or deployed |
+| 22 | Restart fix and request limits | Audit passed, merged and deployed on 2026-12-27 |
+| 23 | Bots trade only with teams | Built and tested locally. Not yet audited, merged or deployed |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -283,24 +284,25 @@ are not covered by that audit and still need the owner.
 | Part | Host | Note |
 | --- | --- | --- |
 | Web | Vercel, <https://trade-rush-eight.vercel.app> | Deploys `main` by itself |
-| Server | Render, <https://traderush-qtyk.onrender.com> | Free plan, for testing only. Auto-deploy off |
+| Server | Render, <https://traderush-qtyk.onrender.com> | Free plan, for testing only. Auto-deploy on |
 | Database | Supabase Postgres | **One database, shared by local development and Render** |
 
 State on 27 December 2026:
 
-- The web app is the current `main`, with phases 15 to 19.
+- The web app and the server are the current `main`, with phases 15 to 22. The server announces the
+  phase 22 message limit. Auto-deploy is on, so every push to `main` restarts it: do not push during the
+  event.
 - The database has all four migrations.
-- The server answers `/health`, and a round entry it saved that day can only come from phase 17 or later.
-  The exact commit it runs was not checked.
 - **The live database holds test data:** the market is recorded as open, so registration is closed; a seventh
   company, `Test stock`, would be shown and handed to every new team; and there are old test ledgers.
-- **Restart event is refused** ("There is no opening position to go back to."), because this round began
-  before the server saved starting points. Phase 22 fixes this in code. On 27 December the two missing
-  starting points (the event and session 1) were also added to the database by hand, so both restarts
-  should work once the Render service has restarted and loaded them; this has not been confirmed on the
-  live server. A restart does not reopen registration.
-- **Remove those two `checkpoint` rows before registration is reopened.** While they are there, the next
-  market opening keeps them and does not save its own starting point.
+- **Restart event works again.** This round had begun before the server saved starting points, so the two
+  missing ones (the event and session 1) were added to the database by hand on 27 December, and the event
+  was restarted successfully that day. A restart does not reopen registration.
+- **Remove the hand-added `checkpoint` rows (dated 1970) before registration is reopened.** While the
+  event's one is there, the next market opening keeps it and does not save its own starting point.
+- Trading with bot against bot made up 17 of the 18 trades saved by 27 December. Phase 23 ends it.
+- Wrong-PIN limits look weaker on Render than designed: 30 attempts at once for a made-up team had 15
+  checked, not 5. The server probably sees proxy addresses rather than the caller's. Not fixed.
 - The owner treats this database as the development database.
 - `db:deploy` needs `DIRECT_URL`. An `apps/server/.env` without it fails; give it the same value as
   `DATABASE_URL`.

@@ -4,7 +4,7 @@ import { BOT_IDS, BOT_NAMES, BOT_SIGNAL_WINDOW_MS, BOT_TEAMS_PER_START, BOT_TICK
 import * as entityRepo from "../db/repositories/entityRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { PriceOf } from "../domain/bank/margin.js";
-import { decide, type BotAction, type BotKind, type StockView } from "../domain/bots/strategy.js";
+import { decide, type BotAction, type BotKind, type StockView, sharesFromTeams } from "../domain/bots/strategy.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Order } from "../domain/engine/types.js";
 import { availableTo, openingLedger, roundMoney, type Entity } from "../domain/entities/entity.js";
@@ -262,11 +262,22 @@ export class BotService {
     const id = this.ids[kind];
     const { orders } = this.deps;
     for (const order of resting) {
-      if (order.entityId === id && order.stockId === action.stockId) orders.cancel(order.stockId, order.id, id);
+      if (order.stockId !== action.stockId || !this.isBot(order.entityId)) continue;
+      // A quote also clears the other bot's order it would reach: teams are better served by two prices.
+      const inTheWay =
+        action.kind === "quote" && (order.side === "sell" ? action.bid >= order.price! : action.ask <= order.price!);
+      if (order.entityId === id || inTheWay) orders.cancel(order.stockId, order.id, order.entityId);
     }
     const sides: [OrderSide, number][] =
       action.kind === "quote" ? [["buy", action.bid], ["sell", action.ask]] : [[action.side, action.price]];
     for (const [side, price] of sides) {
+      // The bots never fill each other: what moves a price is teams trading.
+      const { bids, asks } = orders.getBook(action.stockId);
+      const opposite = side === "buy" ? asks : bids;
+      const quantity = sharesFromTeams(opposite, side, price, action.quantity, (entityId) => this.isBot(entityId));
+      // Momentum tries the other side next time, whether or not there was anything to take.
+      if (kind === "momentum") this.lastProbe[action.stockId] = side;
+      if (quantity === 0) continue;
       try {
         orders.place({
           id: randomUUID(),
@@ -275,18 +286,17 @@ export class BotService {
           side,
           type: "limit",
           price,
-          quantity: action.quantity,
+          quantity,
           filledQuantity: 0,
           status: "open",
           createdAt: this.now(),
         });
-        if (kind === "momentum") this.lastProbe[action.stockId] = side;
         const symbol = this.deps.companies.find((company) => company.id === action.stockId)?.symbol ?? "?";
         this.stats[kind] = {
           ...this.stats[kind],
           placed: this.stats[kind].placed + 1,
           lastAt: this.now(),
-          last: `${side} ${action.quantity} ${symbol} at ₹${money(price)}`,
+          last: `${side} ${quantity} ${symbol} at ₹${money(price)}`,
         };
         this.deps.changed?.();
       } catch (error) {

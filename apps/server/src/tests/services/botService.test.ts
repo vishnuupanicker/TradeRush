@@ -204,15 +204,40 @@ describe("BotService creation", () => {
 });
 
 describe("BotService ticks", () => {
-  it("with no team trading, both bots have trades within 3 minutes of start", async () => {
-    const { bots, executed } = await setup();
+  it("with no team trading, the bots offer both prices for every company and never trade", async () => {
+    const { bots, executed, botResting } = await setup();
     await bots.ensureCreated();
     const stop = bots.start();
     vi.advanceTimersByTime(180_000);
     stop();
 
-    const traders = new Set(executed.flatMap(({ trades }) => trades.flatMap((t) => [t.buyerEntityId, t.sellerEntityId])));
-    expect(traders).toEqual(new Set(BOT_IDS));
+    expect(executed.flatMap(({ trades }) => trades)).toEqual([]);
+    const offered = new Set(botResting().map((resting) => `${resting.stockId}:${resting.side}`));
+    expect(offered).toEqual(new Set(COMPANIES.flatMap(({ id }) => [`${id}:buy`, `${id}:sell`])));
+  });
+
+  it.each([1, 2, 3])("with teams trading at random, no trade is ever bot with bot (seed %i)", async (seed) => {
+    const { bots, orders, executed } = await setup({ seed });
+    await bots.ensureCreated();
+    const random = mulberry32(seed + 100);
+    for (let i = 0; i < 600; i++) {
+      vi.advanceTimersByTime(BOT_TICK_MS);
+      bots.tick();
+      const { id } = COMPANIES[Math.floor(random() * COMPANIES.length)]!;
+      const last = orders.recentTrades(id).at(-1)?.price ?? COMPANIES.find((c) => c.id === id)!.openingPrice;
+      const price = Math.round(last * (0.98 + 0.04 * random()) * 100) / 100;
+      try {
+        orders.place(order(`team-${1 + Math.floor(random() * 30)}`, id, random() < 0.5 ? "buy" : "sell", price, 3));
+      } catch {
+        // A team order that would cross its own, or that it cannot afford, is only noise here.
+      }
+    }
+
+    const sides = executed.flatMap(({ trades }) =>
+      trades.map((trade) => [trade.buyerEntityId, trade.sellerEntityId].filter((id) => bots.isBot(id)).length),
+    );
+    expect(sides.filter((bot) => bot === 2)).toEqual([]);
+    expect(sides.filter((bot) => bot === 1).length).toBeGreaterThan(20);
   });
 
   it("quiet-market quotes do not pile up tick after tick", async () => {
@@ -233,6 +258,7 @@ describe("BotService ticks", () => {
     }
     expect(most).toBe(2);
     expect(executed.length).toBeGreaterThan(0);
+    expect(executed.flatMap(({ trades }) => trades)).toEqual([]);
   });
 
   it("follows a 1% rise: Momentum buys and Contrarian sells that stock", async () => {
@@ -243,6 +269,9 @@ describe("BotService ticks", () => {
     orders.place(order("team-1", "s1", "sell", 102));
     vi.advanceTimersByTime(55_000);
     orders.place(order("team-2", "s1", "buy", 102));
+    // Something of a team's for each bot to take: the two cannot take from each other.
+    orders.place(order("team-3", "s1", "sell", 102.4, 20));
+    orders.place(order("team-4", "s1", "buy", 101.6, 20));
     vi.advanceTimersByTime(BOT_TICK_MS);
     stop();
     const sides = byBots().map(({ order: placed }) => `${placed.entityId}:${placed.stockId}:${placed.side}`);

@@ -262,6 +262,9 @@ event.
   is short.
 - A margin call repays debt from cash first, then buys back shorts and sells the largest holdings,
   using ordinary market orders. A halted company waits until it resumes.
+- The two market bots never trade with each other, so only teams' trading moves a price. A bot order that
+  would reach the other bot's order fills only what teams offer ahead of it, and a quote clears the other
+  bot's order out of its way. While no team trades, the bots only offer prices.
 - The two market bots, Momentum and Contrarian, trade through the same orders as teams. They cannot
   borrow or sell short, never trade a halted company or a closed market, and have no login. A notice
   in the feed tells participants about them, posted once when they are created. Their rows are
@@ -445,7 +448,7 @@ Create a **Web Service** from this repository, branch `main`, root directory emp
 | Start command | `pnpm --filter @trade-rush/server start` |
 | Region | The same region as the Supabase project |
 | Health check path | Leave empty (see below) |
-| Auto-Deploy | Off: no automatic deploys during an event |
+| Auto-Deploy | On at present: every push to `main` redeploys and restarts the server. Turn it off before the event |
 | Maximum shutdown delay | 60 seconds (at least 25) |
 
 Environment variables: `NODE_VERSION=22`, `NODE_ENV=production`, `JWT_SECRET` (a long random value,
