@@ -1,6 +1,6 @@
 # Trade Rush: project status
 
-Written for anyone joining the project; last updated 26 December 2026. What comes next is in
+Written for anyone joining the project; last updated 27 December 2026. What comes next is in
 [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
 
 ## What this is
@@ -28,13 +28,13 @@ feature count.
 | 9 | Round orchestration | Audit passed on the second pass, merged |
 | 12 | Organizer controls and bot monitor | Merged: suspend and reinstate, End session, Hard stop, the Bots page and the registration switch; not yet checked in a browser or on the deployed server |
 | 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
-| 13 | Write batching and security hardening | Audit passed, merged on 2026-12-25 (not yet deployed or migrated) |
+| 13 | Write batching and security hardening | Audit passed, merged on 2026-12-25. Migration applied on 2026-12-27 |
 | 14 | Quality audit and optimisation | Merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
 | 15 | Shared trading in groups, sized for 60 logins | Merged |
 | 16 | Organizer back and restart controls | Merged |
 | 17 | Fair market and safe stop | Merged. Its join codes were removed in phase 19 |
 | 18 | New visual theme | Merged |
-| 19 | Open registration: no join codes | On `phase-19-open-registration`, not audited or merged |
+| 19 | Open registration: no join codes | Audit passed, merged on 2026-12-26 |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -263,8 +263,9 @@ are not covered by that audit and still need the owner.
   denial-of-service advisories (`pnpm-workspace.yaml`). `path-to-regexp`'s and `esbuild`'s advisories
   are left open, with reasons recorded in `CHANGELOG.md`: neither is reachable through this app.
 - `pnpm audit --prod` on this branch reports those two advisories and no others.
-- Not done: re-measuring the load test on Render, applying the new migration to the real database
-  (`pnpm --filter @trade-rush/server db:deploy`, which needs `DIRECT_URL`) and deploying the server.
+- The new migration was applied to the real database on 2026-12-27, and row-level security on
+  `_prisma_migrations` was confirmed on.
+- Not done: re-measuring the load test on Render.
 
 ### Phase 14: quality audit and optimisation
 
@@ -279,9 +280,22 @@ are not covered by that audit and still need the owner.
 
 | Part | Host | Note |
 | --- | --- | --- |
-| Web | Vercel, <https://trade-rush-eight.vercel.app> | |
+| Web | Vercel, <https://trade-rush-eight.vercel.app> | Deploys `main` by itself |
 | Server | Render, <https://traderush-qtyk.onrender.com> | Free plan, for testing only. Auto-deploy off |
 | Database | Supabase Postgres | **One database, shared by local development and Render** |
+
+State on 27 December 2026:
+
+- The web app is the current `main`, with phases 15 to 19.
+- The database has all four migrations.
+- The server answers `/health`, and a round entry it saved that day can only come from phase 17 or later.
+  The exact commit it runs was not checked.
+- **The live database holds test data:** the market is recorded as open, so registration is closed; a seventh
+  company, `Test stock`, would be shown and handed to every new team; and there are old test ledgers.
+- **Restart event is refused** ("There is no opening position to go back to."), because this round began
+  before the server saved starting points. It would not reopen registration either.
+- `db:deploy` needs `DIRECT_URL`. An `apps/server/.env` without it fails; give it the same value as
+  `DATABASE_URL`.
 
 Because the database is shared:
 
@@ -296,6 +310,9 @@ Because the database is shared:
 
 ## Known gaps
 
+- **To settle before the event:** clear the test data from the live database (see "Deployment"). Take a
+  backup and stop the server first. `README.md` only describes reopening a test database, and that keeps
+  teams and trades.
 - **To settle before the event:** one person can register any number of teams (see phase 19). Until then the
   organizer compares the teams table with the people in the room and suspends extra teams.
 - A server whose database stays unreachable for about 30 seconds at start exits with an error; Render then restarts it. Only the first contact is retried.
@@ -377,17 +394,21 @@ changed. On the server only the place of the company list did (now `packages/sha
   at widths from 360 to 1920, with halts, a break, a stop, a margin call, a group, the final standings and a
   lost connection. The contrast of text and control edges was calculated.
 - Not checked: a real phone, a projector or a dim hall, a screen reader, or any other browser. The person
-  who built the screens also checked them, so the audit is their first independent look.
+  who built the screens also checked them, and the audit's notes record no screen check.
 
-### Phase 19: open registration (not audited, not merged)
+### Phase 19: open registration
+
+Audit passed; phases 15 to 19 were merged into `main` on 2026-12-26 and the tests passed there on GitHub.
 
 The owner dropped the join codes of phase 17. A team name and a PIN register a team, as before.
 
-- The `JoinCode` table, its migration and the `join:codes` command are removed. By the record in this file
-  the migration was only ever applied to throwaway local databases, so there is nothing to undo.
+- The `JoinCode` table, its migration and the `join:codes` command are removed. The shared database never
+  had that migration (its migration status on 2026-12-27 showed only the phase 13 one pending), so there is
+  nothing to undo.
 - **Open issue, which the owner will come back to:** one person can register any number of teams, each with
-  its own ₹1,00,000, and nothing in the code notices (20 were accepted in under a second on a local server). The organizer can pause registration, compare the teams table
-  with the people in the room before opening the market, and suspend a team.
+  its own ₹1,00,000, and nothing in the code notices (20 were accepted in under a second on a local server). The
+  organizer can pause registration, compare the teams table with the people in the room before opening the
+  market, and suspend a team.
 - Checked on a fresh local database: 878 server tests (1 load test skipped) and 743 web tests pass, with
   typecheck, lint and build. A team was registered, logged out and logged in through the page.
 - Not checked: the deployed server.
