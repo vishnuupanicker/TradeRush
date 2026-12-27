@@ -7,7 +7,7 @@ import type { PriceOf } from "../domain/bank/margin.js";
 import { decide, type BotAction, type BotKind, type StockView } from "../domain/bots/strategy.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Order } from "../domain/engine/types.js";
-import { availableTo, roundMoney, type Entity } from "../domain/entities/entity.js";
+import { availableTo, openingLedger, roundMoney, type Entity } from "../domain/entities/entity.js";
 import { FeedRejected } from "../domain/market/news.js";
 import type { EntityService } from "./entityService.js";
 import type { FeedService } from "./feedService.js";
@@ -101,9 +101,7 @@ export class BotService {
       console.log("No teams are registered, so no market bots were created.");
       return null;
     }
-    const factor = teams / BOT_TEAMS_PER_START;
-    const cash = roundMoney(factor * STARTING_CASH);
-    const quantity = Math.round(factor * STARTER_SHARES);
+    const { cash, shares: quantity } = this.sizing(teams);
     const rows = KINDS.map((kind) => ({
       id: this.ids[kind],
       name: BOT_NAMES[kind],
@@ -119,6 +117,19 @@ export class BotService {
     }
     if (!this.held()) throw new Error("The market bots' rows could not be loaded.");
     return created ? this.deps.feed.announce(BOT_NOTICE) : null;
+  }
+
+  /** The bots' ledgers as the market opened them, for a restart with no saved starting point. */
+  openingLedgers(teams: number): Entity[] {
+    if (!this.held()) return [];
+    const { cash, shares } = this.sizing(teams);
+    return KINDS.map((kind) => openingLedger(this.ids[kind], cash, shares, this.deps.companies));
+  }
+
+  /** What each bot is given at the market's opening, by the number of teams playing then. */
+  private sizing(teams: number): { cash: number; shares: number } {
+    const factor = teams / BOT_TEAMS_PER_START;
+    return { cash: roundMoney(factor * STARTING_CASH), shares: Math.round(factor * STARTER_SHARES) };
   }
 
   /** Both bots are held; their capital is fixed the first time this is true. */

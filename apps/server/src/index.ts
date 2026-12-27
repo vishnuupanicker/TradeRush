@@ -11,7 +11,16 @@ import * as saveWrite from "./db/repositories/saveWrite.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
 import { isDataError } from "./db/dataError.js";
 import { acquireServerLock } from "./db/serverLock.js";
-import { ROUND_BLOCK_MS, ROUND_BLOCKS, ROUND_BREAK_MS, ROUND_INTERMISSION_MS, ROUND_SESSIONS } from "@trade-rush/shared";
+import {
+  ROUND_BLOCK_MS,
+  ROUND_BLOCKS,
+  ROUND_BREAK_MS,
+  ROUND_INTERMISSION_MS,
+  ROUND_SESSIONS,
+  STARTER_SHARES,
+  STARTING_CASH,
+} from "@trade-rush/shared";
+import { openingLedger } from "./domain/entities/entity.js";
 import { BOT_TICK_MS, TRADE_HISTORY_LIMIT } from "./config/constants.js";
 import * as tradeRepo from "./db/repositories/tradeRepo.js";
 import { broadcastFeedItem, broadcastGroups, broadcastMarketStatus, broadcastPortfolios, broadcastRound } from "./realtime/broadcast.js";
@@ -245,6 +254,12 @@ async function bootstrap(): Promise<void> {
     writes,
     stockIds: companies.map((company) => company.id),
     isSuspended: (id) => suspensions.isSuspended(id),
+    opening: () => {
+      const teams = groups.roster().teams.map(({ id }) => id);
+      const playing = teams.filter((id) => !suspensions.isSuspended(id)).length;
+      const ledgers = teams.map((id) => openingLedger(id, STARTING_CASH, STARTER_SHARES, companies));
+      return [...ledgers, ...bots.openingLedgers(playing)];
+    },
     forget: () => {
       halts.reset();
       calls.reset();

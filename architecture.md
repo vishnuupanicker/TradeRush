@@ -165,6 +165,10 @@ ledgers and positions, and a row naming the undone stretch of time. `tradeRepo` 
 undone stretch, so nothing is deleted. Once it is saved the server sends `market:epoch`, and a
 participant's page that sees the number change reloads. At boot both kinds of row are replayed.
 
+A round already running when starting points began to be saved has none. For the event or session 1,
+`restartService` then builds the opening position from the rules (`openingLedger`, `botService.openingLedgers`):
+every team's and bot's ledger as issued, no groups, and no trade before the restart.
+
 ### Restart
 
 At boot the server takes the lock, loads ledgers, books and recent trades, reads whether trading is
@@ -208,7 +212,8 @@ and the state is loaded. This lets Render stop the old server, which frees the l
 
 **Trade history.** `GET /api/trades/:stockId` (bearer token) returns up to `TRADE_HISTORY_LIMIT` saved trades,
 oldest first, because the socket sends only the latest `RECENT_TRADES_LIMIT`. The web app fetches it once
-per company per login and merges by trade id.
+per company per login and merges by trade id. One login may ask `HISTORY_RATE_MAX` times a window, then 429;
+requests for one company that arrive together share one database read.
 
 **Login lockout.** `api/loginGuard.ts` limits wrong-PIN answers (401) a minute with the same `RateLimiter`:
 on `/api/auth/login` 5 per team name and address and 20 per team name, on `/api/auth/organizer` 5 per
@@ -224,6 +229,9 @@ EventLog row (no schema change), replayed oldest first at boot. Holdings, cash a
 **Message limits and sessions.** `domain/engine/rateLimiter.ts` is a pure sliding window. `ws/index.ts` checks
 every message from a participant before its handler runs: at most `MESSAGE_RATE_MAX` of any kind, and at
 most `ORDER_RATE_MAX` orders, loan requests and group requests together, in any `ORDER_RATE_WINDOW_MS`.
+A socket message over `SOCKET_MESSAGE_MAX_BYTES` closes the connection, and `OrderService` refuses a limit
+order to a ledger that already has `OPEN_ORDERS_MAX` resting, because every order is checked against all of
+them.
 The count is per login, not per connection. A refusal answers with `code: "rate_limited"`. Bots and
 forced margin-call sales do not use the socket, so are not limited. When a team connects, any older
 connection of the same team is sent `session:replaced` and closed; organizers may have several.

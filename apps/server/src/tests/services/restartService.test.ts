@@ -4,6 +4,7 @@ import * as entityRepo from "../../db/repositories/entityRepo.js";
 import * as groupRepo from "../../db/repositories/groupRepo.js";
 import * as restartRepo from "../../db/repositories/restartRepo.js";
 import * as tradeRepo from "../../db/repositories/tradeRepo.js";
+import { createEntity, type Entity } from "../../domain/entities/entity.js";
 import type { GroupService } from "../../services/groupService.js";
 import { RestartService } from "../../services/restartService.js";
 import { createMarket, groupsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -36,6 +37,7 @@ describe("RestartService", { timeout: NETWORK_TIMEOUT_MS }, () => {
   function service({
     groups = groupsFor(market!),
     suspended = (() => false) as (id: string) => boolean,
+    opening = (): Entity[] => [],
   } = {}) {
     const forget = vi.fn();
     const changed = vi.fn();
@@ -46,6 +48,7 @@ describe("RestartService", { timeout: NETWORK_TIMEOUT_MS }, () => {
       writes: market!.writes,
       stockIds: [market!.stockId],
       isSuspended: suspended,
+      opening,
       forget,
       changed,
     });
@@ -192,10 +195,47 @@ describe("RestartService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(restarted.snapshot()).toEqual([]);
   });
 
-  it("changes nothing without a starting point", async () => {
+  // A round that was already running when the server began to save starting points has none.
+  it.each([0, 1])("restarts from the opening position when restart %i has no saved starting point", async (session) => {
+    await open();
+    const opening = () =>
+      ["alpha", "bravo", "carol"].map((name) => ({
+        ...createEntity(market!.ids[name]!, 500),
+        holdings: { [market!.stockId]: 7 },
+        averageCost: { [market!.stockId]: 100 },
+      }));
+    const { restarts, changed } = service({ opening });
+    trade("alpha", 90);
+    await later();
+
+    restarts.restore(session);
+    await restarts.settled();
+
+    expect([money(), inMemory(), changed.mock.calls]).toEqual([[[500, 7], [500, 7], [500, 7]], [], [[1]]]);
+    // Every earlier trade is hidden, and the ledgers are saved as restored.
+    expect(await prices()).toEqual([]);
+    const saved = await entityRepo.loadAll();
+    expect(saved.find((row) => row.id === market!.ids.alpha)).toMatchObject({ cash: 500 });
+  });
+
+  it("uses the saved opening position for session 1 when session 1 has none of its own", async () => {
+    await open();
+    const { restarts } = service();
+    restarts.capture(0);
+    const before = money();
+    await later();
+    trade("alpha", 90);
+
+    restarts.restore(1);
+    await restarts.settled();
+
+    expect(money()).toEqual(before);
+  });
+
+  it("changes nothing for a later session with no starting point", async () => {
     await open();
     const { restarts, changed } = service();
-    expect(() => restarts.restore(0)).toThrow("There is no opening position to go back to.");
+    expect(() => restarts.restore(2)).toThrow("Session 2 has not started yet.");
     expect(() => restarts.restore(3)).toThrow("Session 3 has not started yet.");
     expect([changed.mock.calls.length, restarts.epoch]).toEqual([0, 0]);
   });

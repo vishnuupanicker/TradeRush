@@ -27,6 +27,15 @@ export function createEntity(id: string, startingCash: number): Entity {
   return { id, cash: startingCash, holdings: {}, averageCost: {}, debt: 0 };
 }
 
+/** A ledger as it opens: the cash, and the same number of shares of every company at its listing price. */
+export function openingLedger(id: string, cash: number, shares: number, companies: { id: string; openingPrice: number }[]): Entity {
+  return {
+    ...createEntity(id, cash),
+    holdings: Object.fromEntries(companies.map((company) => [company.id, shares])),
+    averageCost: Object.fromEntries(companies.map((company) => [company.id, company.openingPrice])),
+  };
+}
+
 export function holdingOf(entity: Entity, stockId: string): number {
   return entity.holdings[stockId] ?? 0;
 }
