@@ -44,6 +44,7 @@ async function outcome(teamName: string): Promise<Session> {
   return session;
 }
 
+let historyReads = 0;
 const trade = { id: "t1", stockId: "s1", buyOrderId: "b", sellOrderId: "s", price: 200, quantity: 1, executedAt: 1 };
 
 describe("HTTP API", () => {
@@ -63,7 +64,11 @@ describe("HTTP API", () => {
       },
       verifyToken: (token) => verifyToken(token, SECRET),
       listCompanies: async () => [company],
-      listTrades: async (stockId) => (stockId === "s1" ? [trade] : []),
+      listTrades: async (stockId) => {
+        historyReads += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return stockId === "s1" ? [trade] : [];
+      },
       corsOrigin: ORIGIN,
     });
     server = app.listen(0);
@@ -100,6 +105,26 @@ describe("HTTP API", () => {
     for (const body of ['{"name":"Org"', "null"]) {
       await expect(post("/api/auth/organizer", body)).resolves.toMatchObject({ status: 400 });
     }
+  });
+
+  const historyFor = (entityId: string, stockId = "s1") => {
+    const token = signToken({ entityId, role: "participant", teamName: entityId }, SECRET);
+    return call(`/api/trades/${stockId}`, { headers: { authorization: `Bearer ${token}` } });
+  };
+
+  it("reads a company's history once for requests that arrive together, and again afterwards", async () => {
+    const before = historyReads;
+    const answers = await Promise.all(Array.from({ length: 10 }, (_, i) => historyFor(`together-${i}`)));
+    expect(answers.every((answer) => answer.status === 200)).toBe(true);
+    expect(historyReads - before).toBe(1);
+    await historyFor("together-0");
+    expect(historyReads - before).toBe(2);
+  });
+
+  it("answers 429 to a login that asks for history in a loop, and still serves the others", async () => {
+    for (let i = 0; i < 30; i++) await expect(historyFor("loop")).resolves.toMatchObject({ status: 200 });
+    await expect(historyFor("loop")).resolves.toMatchObject({ status: 429 });
+    await expect(historyFor("calm")).resolves.toMatchObject({ status: 200 });
   });
 
   it("locks a team's login after 5 wrong PINs, for that team only, and says so with 429", async () => {

@@ -30,6 +30,22 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await market.cleanup();
   }, NETWORK_TIMEOUT_MS);
 
+  it("refuses a new limit order to a team with 50 already open, and takes one again after a cancel", async () => {
+    const { orders, order, stockId } = await setup();
+    const resting = [];
+    for (let i = 0; i < 50; i++) resting.push((await orders.submitOrder(order("alice", "buy", 1, 1))).order);
+
+    await expect(orders.submitOrder(order("alice", "buy", 1, 1))).rejects.toThrow(
+      new OrderRejected("You have 50 open orders. Cancel some before placing another."),
+    );
+    // Another team is not held back, and a market order rests nowhere, so it is not counted.
+    await orders.submitOrder(order("bob", "sell", 1, 200));
+    await orders.submitOrder(order("alice", "buy", 1));
+    await orders.cancelOrder(stockId, resting[0]!.id, resting[0]!.entityId);
+    await orders.submitOrder(order("alice", "buy", 1, 1));
+    expect(orders.getBook(stockId).bids).toHaveLength(50);
+  });
+
   it("refuses orders until the market opens", async () => {
     let open = false;
     const { orders, order, stockId } = await setup(() => open);

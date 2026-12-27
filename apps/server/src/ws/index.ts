@@ -7,7 +7,11 @@ import {
   RATE_LIMITED_MESSAGE,
   type TokenClaims,
 } from "@trade-rush/shared";
-import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
+import {
+  SOCKET_MESSAGE_MAX_BYTES,
+  SOCKET_PING_INTERVAL_MS,
+  SOCKET_PING_TIMEOUT_MS,
+} from "../config/constants.js";
 import type { BankService } from "../services/bankService.js";
 import type { BotService } from "../services/botService.js";
 import type { RegistrationService } from "../services/registrationService.js";
@@ -80,6 +84,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     cors: { origin: deps.corsOrigin },
     pingInterval: SOCKET_PING_INTERVAL_MS,
     pingTimeout: SOCKET_PING_TIMEOUT_MS,
+    maxHttpBufferSize: SOCKET_MESSAGE_MAX_BYTES,
   });
 
   // Identity comes only from the signed token; anything else the client claims is ignored.

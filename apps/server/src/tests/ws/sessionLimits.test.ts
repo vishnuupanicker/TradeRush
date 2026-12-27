@@ -125,6 +125,13 @@ describe("rate limits and one connection per team", { timeout: NETWORK_TIMEOUT_M
     expect([...io!.sockets.adapter.rooms.keys()].some((room) => room.includes("no-such-company"))).toBe(false);
   });
 
+  it("drops a connection that sends an oversized message", async () => {
+    const erin = await join("erin");
+    const dropped = new Promise<string>((resolve) => erin.once("disconnect", resolve));
+    erin.emit("stock:subscribe", "x".repeat(20_000));
+    await expect(dropped).resolves.toBeDefined();
+  });
+
   it("counts per team, so another team is not held back", async () => {
     const bob = await join("bob");
     expect((await bid(bob)).ok).toBe(true);

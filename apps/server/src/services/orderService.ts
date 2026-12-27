@@ -20,7 +20,13 @@ import { OrderRejected } from "../domain/engine/rejection.js";
 import { availableTo, type Entity } from "../domain/entities/entity.js";
 import { NO_SHORTS, type ShortPolicy } from "../domain/bank/margin.js";
 import type { EntityService } from "./entityService.js";
-import { LOAN_LIMIT, ORDER_NOT_OPEN, RECENT_TRADES_LIMIT, SHORT_LIMIT } from "../config/constants.js";
+import {
+  LOAN_LIMIT,
+  OPEN_ORDERS_MAX,
+  ORDER_NOT_OPEN,
+  RECENT_TRADES_LIMIT,
+  SHORT_LIMIT,
+} from "../config/constants.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
 import * as saveWrite from "../db/repositories/saveWrite.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
@@ -235,6 +241,10 @@ export class OrderService {
       throw new OrderRejected(priceBandMessage(band));
     }
     const resting = this.resting();
+    // A market order rests nowhere, so it is not counted.
+    if (order.type === "limit" && resting.filter((open) => open.entityId === order.entityId).length >= OPEN_ORDERS_MAX) {
+      throw new OrderRejected(`You have ${OPEN_ORDERS_MAX} open orders. Cancel some before placing another.`);
+    }
     if (order.side === "buy") {
       const room = this.rules.buyRoom(order.entityId, order.stockId, resting);
       if (room !== null && order.quantity > room) throw new OrderRejected(floatCapMessage(order.quantity, room));
