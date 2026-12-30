@@ -172,6 +172,13 @@ Restarting the event or session 1 works when no starting point was saved. Trade 
 orders and socket message size are limited, and the local database listens on this machine only. No
 database migration.
 
+**Status:** merged and deployed on 2026-12-27.
+
+## Phase 23: less bot-with-bot trading while teams play
+
+The two market bots still trade each other in a company no team is trading. While teams trade a company,
+they trade it with each other at most once in 5 minutes. No database migration.
+
 **Status:** built, waiting for audit.
 
 ## In the event proposal but in no phase yet

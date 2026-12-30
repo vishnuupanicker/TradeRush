@@ -1,5 +1,6 @@
 import type { Order, OrderSide } from "@trade-rush/shared";
 import { BOT_ORDER_SHARE, BOT_QUIET_MS, BOT_QUOTE_SPREAD, BOT_SIGNAL_MOVE } from "../../config/constants.js";
+import { crosses } from "../engine/matcher.js";
 import { roundMoney } from "../entities/entity.js";
 
 export type BotKind = "momentum" | "contrarian";
@@ -38,6 +39,27 @@ export function quotePrices(lastPrice: number): { bid: number; ask: number } {
 /** A jittered size of at most BOT_ORDER_SHARE of capital, and never below one share. */
 export function orderSize(capital: number, price: number, random: () => number): number {
   return Math.max(1, Math.floor(((0.5 + 0.5 * random()) * BOT_ORDER_SHARE * capital) / price));
+}
+
+/**
+ * How much of a bot's limit order can fill without reaching the other bot's: all of it when none of
+ * that bot's orders is in reach, else only what teams offer ahead of the first one. `opposite` is the
+ * other side of the book, best first.
+ */
+export function sharesFromTeams(
+  opposite: Order[],
+  side: OrderSide,
+  price: number,
+  quantity: number,
+  isBot: (entityId: string) => boolean,
+): number {
+  let ahead = 0;
+  for (const order of opposite) {
+    if (!crosses({ side, type: "limit", price }, order)) break;
+    if (isBot(order.entityId)) return Math.min(quantity, ahead);
+    ahead += order.quantity - order.filledQuantity;
+  }
+  return quantity;
 }
 
 /** The direction of a move of at least BOT_SIGNAL_MOVE over the window, or null. */

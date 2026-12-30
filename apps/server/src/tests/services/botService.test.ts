@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Company, FeedItem } from "@trade-rush/shared";
-import { BOT_NAMES, BOT_TICK_MS } from "../../config/constants.js";
+import { BOT_NAMES, BOT_TICK_MS, BOT_PAIR_GAP_MS, BOT_QUIET_MS } from "../../config/constants.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
 import type { Write } from "../../db/repositories/saveWrite.js";
 import type { BotKind } from "../../domain/bots/strategy.js";
@@ -213,6 +213,62 @@ describe("BotService ticks", () => {
 
     const traders = new Set(executed.flatMap(({ trades }) => trades.flatMap((t) => [t.buyerEntityId, t.sellerEntityId])));
     expect(traders).toEqual(new Set(BOT_IDS));
+  });
+
+  /** When the two bots traded a company with each other, one entry for each moment. */
+  const pairTimes = (executed: SubmitOrderResult[], bots: BotService, stockId: string) => [
+    ...new Set(
+      executed.flatMap(({ trades }) =>
+        trades
+          .filter((t) => t.trade.stockId === stockId && bots.isBot(t.buyerEntityId) && bots.isBot(t.sellerEntityId))
+          .map((t) => t.trade.executedAt),
+      ),
+    ),
+  ];
+
+  it.each([1, 2, 3])("while teams trade, the bots trade a company with each other at most once in 5 minutes (seed %i)", async (seed) => {
+    const { bots, orders, executed } = await setup({ seed });
+    await bots.ensureCreated();
+    const random = mulberry32(seed + 100);
+    for (let i = 0; i < 600; i++) {
+      vi.advanceTimersByTime(BOT_TICK_MS);
+      bots.tick();
+      const { id, openingPrice } = COMPANIES[i % COMPANIES.length]!;
+      const last = orders.recentTrades(id).at(-1)?.price ?? openingPrice;
+      const price = Math.round(last * (0.98 + 0.04 * random()) * 100) / 100;
+      try {
+        orders.place(order(`team-${1 + Math.floor(random() * 30)}`, id, random() < 0.5 ? "buy" : "sell", price, 3));
+      } catch {
+        // A team order that would cross its own, or that it cannot afford, is only noise here.
+      }
+    }
+
+    const times = COMPANIES.map(({ id }) => pairTimes(executed, bots, id));
+    const gaps = times.flatMap((at) => at.slice(1).map((time, i) => time - at[i]!));
+    expect(times.flat().length).toBeGreaterThan(0);
+    expect(gaps.filter((gap) => gap < BOT_PAIR_GAP_MS)).toEqual([]);
+    const withTeams = executed.flatMap(({ trades }) =>
+      trades.filter((t) => bots.isBot(t.buyerEntityId) !== bots.isBot(t.sellerEntityId)),
+    );
+    expect(withTeams.length).toBeGreaterThan(20);
+  });
+
+  it.each([
+    ["within 5 minutes of their last trade, a bot clears the other's order instead of filling it", 0, false],
+    ["after 5 minutes with no team order, the bots fill each other again", BOT_PAIR_GAP_MS, true],
+  ])("%s", async (_name, wait, fills) => {
+    const { bots, orders, executed } = await setup();
+    await bots.ensureCreated();
+    orders.place(order("team-1", "s1", "buy", 50));
+    orders.place(order(IDS.momentum, "s1", "buy", 100));
+    orders.place(order(IDS.contrarian, "s1", "sell", 100));
+    vi.advanceTimersByTime(wait);
+    orders.place(order(IDS.momentum, "s1", "buy", 102));
+    const stop = bots.start();
+    vi.advanceTimersByTime(BOT_QUIET_MS + 30_000);
+    stop();
+
+    expect(pairTimes(executed, bots, "s1").length > 1).toBe(fills);
   });
 
   it("quiet-market quotes do not pile up tick after tick", async () => {

@@ -256,12 +256,16 @@ event.
 | Longest timed manual halt | 180 minutes | `MANUAL_HALT_MAX_MINUTES` (shared) |
 | Bot capital | each bot gets (teams / 10) times a team's start in cash and shares | `BOT_TEAMS_PER_START` (server) |
 | Bot pace | one decision per bot every 5 seconds | `BOT_TICK_MS` (server) |
+| Bot with bot while teams trade | at most once per company in 5 minutes | `BOT_PAIR_GAP_MS` (server) |
 | Bot order size | at most 0.5% of its capital, or one share if that is more, and never more than its free cash or shares | `BOT_ORDER_SHARE` (server) |
 
 - A sale of more shares than a team holds is a short sale: held shares are sold first and the excess
   is short.
 - A margin call repays debt from cash first, then buys back shorts and sells the largest holdings,
   using ordinary market orders. A halted company waits until it resumes.
+- The two market bots may trade with each other without limit in a company no team has sent an order in
+  for 5 minutes. Otherwise they trade it with each other at most once in 5 minutes: a bot order then fills
+  only what teams offer ahead of the other bot's order.
 - The two market bots, Momentum and Contrarian, trade through the same orders as teams. They cannot
   borrow or sell short, never trade a halted company or a closed market, and have no login. A notice
   in the feed tells participants about them, posted once when they are created. Their rows are
@@ -445,7 +449,7 @@ Create a **Web Service** from this repository, branch `main`, root directory emp
 | Start command | `pnpm --filter @trade-rush/server start` |
 | Region | The same region as the Supabase project |
 | Health check path | Leave empty (see below) |
-| Auto-Deploy | Off: no automatic deploys during an event |
+| Auto-Deploy | On at present: every push to `main` redeploys and restarts the server. Turn it off before the event |
 | Maximum shutdown delay | 60 seconds (at least 25) |
 
 Environment variables: `NODE_VERSION=22`, `NODE_ENV=production`, `JWT_SECRET` (a long random value,

@@ -1,7 +1,7 @@
 import type { Order, OrderSide } from "@trade-rush/shared";
 import { describe, expect, it } from "vitest";
 import { BOT_ORDER_SHARE, BOT_QUIET_MS } from "../../config/constants.js";
-import { decide, orderSize, quotePrices, type BotKind, type BotView, type StockView } from "./strategy.js";
+import { decide, orderSize, quotePrices, type BotKind, type BotView, type StockView, sharesFromTeams } from "./strategy.js";
 
 /** Deterministic seeded generator, so every run of a test sees the same sequence. */
 function mulberry32(seed: number): () => number {
@@ -198,5 +198,25 @@ describe("decide", () => {
     const v = view("contrarian", { stocks: [stock({ stockId: "A", lastPrice: 105 }), stock({ stockId: "B", ...quiet })] });
     const first = decide(v, mulberry32(14));
     for (let i = 0; i < 20; i++) expect(decide(v, mulberry32(14))).toEqual(first);
+  });
+});
+
+describe("sharesFromTeams", () => {
+  const isBot = (entityId: string) => entityId.startsWith("bot");
+  const ask = (entityId: string, price: number, quantity: number, filledQuantity = 0): Order => ({
+    id: `${entityId}-${price}`, entityId, stockId: "s1", side: "sell", type: "limit", price, quantity, filledQuantity,
+    status: "open", createdAt: 0,
+  });
+
+  it("lets an order stand whole when no bot order is in its reach", () => {
+    expect(sharesFromTeams([], "buy", 100, 10, isBot)).toBe(10);
+    expect(sharesFromTeams([ask("team", 99, 2), ask("bot-b", 101, 5)], "buy", 100, 10, isBot)).toBe(10);
+  });
+
+  it("cuts it to what teams offer ahead of the first bot order in reach", () => {
+    const asks = [ask("team", 99, 5, 2), ask("other", 99.5, 1), ask("bot-b", 100, 5), ask("late", 100, 5)];
+    expect(sharesFromTeams(asks, "buy", 100, 10, isBot)).toBe(4);
+    expect(sharesFromTeams(asks, "buy", 100, 2, isBot)).toBe(2);
+    expect(sharesFromTeams([ask("bot-b", 99, 5), ask("team", 100, 5)], "buy", 100, 10, isBot)).toBe(0);
   });
 });

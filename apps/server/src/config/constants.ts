@@ -37,6 +37,11 @@ export const BOT_SIGNAL_MOVE = 0.01;
 export const BOT_SIGNAL_WINDOW_MS = 60_000;
 export const BOT_QUIET_MS = 90_000;
 export const BOT_QUOTE_SPREAD = 0.005;
+/**
+ * A company is in play for this long after a team last sent an order in it. While it is, the two bots
+ * trade it with each other at most once in this long.
+ */
+export const BOT_PAIR_GAP_MS = 5 * 60_000;
 /** Each bot starts with (teams / BOT_TEAMS_PER_START) team starts. */
 export const BOT_TEAMS_PER_START = 10;
 export const BOT_IDS = { momentum: "market-bot-momentum", contrarian: "market-bot-contrarian" } as const;
