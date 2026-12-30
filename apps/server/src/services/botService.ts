@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { money, STARTER_SHARES, STARTING_CASH, type BotRow, type Company, type FeedItem, type OrderSide } from "@trade-rush/shared";
-import { BOT_IDS, BOT_NAMES, BOT_SIGNAL_WINDOW_MS, BOT_TEAMS_PER_START, BOT_TICK_MS } from "../config/constants.js";
+import { BOT_IDS, BOT_NAMES, BOT_SIGNAL_WINDOW_MS, BOT_TEAMS_PER_START, BOT_TICK_MS, BOT_PAIR_GAP_MS } from "../config/constants.js";
 import * as entityRepo from "../db/repositories/entityRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { PriceOf } from "../domain/bank/margin.js";
@@ -42,6 +42,9 @@ export class BotService {
   private samples = new Map<string, { at: number; price: number }[]>();
   /** The Momentum bot's last order side by stock, so its probes alternate. */
   private lastProbe: Record<string, OrderSide> = {};
+  /** By stock, when a team last sent an order, and when the two bots last traded each other. */
+  private teamAt = new Map<string, number>();
+  private pairAt = new Map<string, number>();
   /** By kind, since the server started: what the organizer's bot view shows. */
   private stats: Record<BotKind, { placed: number; failedTicks: number; lastAt: number | null; last: string | null }> = {
     momentum: { placed: 0, failedTicks: 0, lastAt: null, last: null },
@@ -70,6 +73,12 @@ export class BotService {
     this.random = deps.random ?? Math.random;
     this.now = deps.now ?? Date.now;
     this.startedAt = this.now();
+    deps.orders.onExecuted(({ order, trades }) => {
+      if (!this.isBot(order.entityId)) this.teamAt.set(order.stockId, this.now());
+      else if (trades.some((t) => this.isBot(t.buyerEntityId) && this.isBot(t.sellerEntityId))) {
+        this.pairAt.set(order.stockId, this.now());
+      }
+    });
   }
 
   isBot(entityId: string): boolean {
@@ -252,6 +261,8 @@ export class BotService {
   reset(): void {
     this.samples.clear();
     this.lastProbe = {};
+    this.teamAt.clear();
+    this.pairAt.clear();
   }
 
   restore(on: boolean): void {
@@ -263,18 +274,21 @@ export class BotService {
     const { orders } = this.deps;
     for (const order of resting) {
       if (order.stockId !== action.stockId || !this.isBot(order.entityId)) continue;
-      // A quote also clears the other bot's order it would reach: teams are better served by two prices.
+      // A quote that may not fill the other bot clears its order out of the way, to leave two prices up.
       const inTheWay =
-        action.kind === "quote" && (order.side === "sell" ? action.bid >= order.price! : action.ask <= order.price!);
+        action.kind === "quote" &&
+        this.pairLimited(action.stockId) &&
+        (order.side === "sell" ? action.bid >= order.price! : action.ask <= order.price!);
       if (order.entityId === id || inTheWay) orders.cancel(order.stockId, order.id, order.entityId);
     }
     const sides: [OrderSide, number][] =
       action.kind === "quote" ? [["buy", action.bid], ["sell", action.ask]] : [[action.side, action.price]];
     for (const [side, price] of sides) {
-      // The bots never fill each other: what moves a price is teams trading.
+      // Asked for each side: the first may just have traded with the other bot.
       const { bids, asks } = orders.getBook(action.stockId);
-      const opposite = side === "buy" ? asks : bids;
-      const quantity = sharesFromTeams(opposite, side, price, action.quantity, (entityId) => this.isBot(entityId));
+      const quantity = this.pairLimited(action.stockId)
+        ? sharesFromTeams(side === "buy" ? asks : bids, side, price, action.quantity, (entityId) => this.isBot(entityId))
+        : action.quantity;
       // Momentum tries the other side next time, whether or not there was anything to take.
       if (kind === "momentum") this.lastProbe[action.stockId] = side;
       if (quantity === 0) continue;
@@ -304,6 +318,12 @@ export class BotService {
         if (!(error instanceof OrderRejected)) throw error;
       }
     }
+  }
+
+  /** Whether teams are in play in the stock and the bots have already traded each other lately. */
+  private pairLimited(stockId: string): boolean {
+    const recent = (at: number | undefined) => at !== undefined && this.now() - at < BOT_PAIR_GAP_MS;
+    return recent(this.teamAt.get(stockId)) && recent(this.pairAt.get(stockId));
   }
 
   private tradable(stockId: string): boolean {

@@ -37,7 +37,7 @@ feature count.
 | 19 | Open registration: no join codes | Audit passed, merged on 2026-12-26 |
 | 21 | Sign-in and saving fixes | Audit passed, merged on 2026-12-27 |
 | 22 | Restart fix and request limits | Audit passed, merged and deployed on 2026-12-27 |
-| 23 | Bots trade only with teams | Built and tested locally. Not yet audited, merged or deployed |
+| 23 | Bots trade each other less while teams play | Built and tested locally. Not yet audited, merged or deployed |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -300,7 +300,9 @@ State on 27 December 2026:
   was restarted successfully that day. A restart does not reopen registration.
 - **Remove the hand-added `checkpoint` rows (dated 1970) before registration is reopened.** While the
   event's one is there, the next market opening keeps it and does not save its own starting point.
-- Trading with bot against bot made up 17 of the 18 trades saved by 27 December. Phase 23 ends it.
+- Trading with bot against bot made up 17 of the 18 trades saved by 27 December. Phase 23 limits it while teams are trading.
+- With no team trading, the bots trade a company about once and then stop, as seen over 20 minutes in a
+  test: the Momentum bot's unfilled order stays up and blocks its next one. This is older than phase 23.
 - Wrong-PIN limits look weaker on Render than designed: 30 attempts at once for a made-up team had 15
   checked, not 5. The server probably sees proxy addresses rather than the caller's. Not fixed.
 - The owner treats this database as the development database.

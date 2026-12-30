@@ -174,10 +174,10 @@ database migration.
 
 **Status:** merged and deployed on 2026-12-27.
 
-## Phase 23: bots trade only with teams
+## Phase 23: less bot-with-bot trading while teams play
 
-The two market bots never fill each other's orders, so only teams' trading moves a price. This changes the
-Phase 6 check: with no team trading the bots offer prices but no longer trade. No database migration.
+The two market bots still trade each other in a company no team is trading. While teams trade a company,
+they trade it with each other at most once in 5 minutes. No database migration.
 
 **Status:** built, waiting for audit.
 

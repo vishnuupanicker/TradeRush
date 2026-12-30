@@ -256,8 +256,7 @@ be saved: the opening position is rebuilt from the rules. One login may ask for 
 seconds, a team may have 50 orders open, a socket message is at most 16 kB, the login limiter forgets old
 keys, and the local compose database listens on this machine only.
 
-## Phase 23 — Bots trade only with teams
+## Phase 23 — Less bot-with-bot trading while teams play
 
-A market bot's order no longer fills the other bot's: it takes only what teams offer ahead of that order,
-and a quote clears the other bot's order out of its way. With no team trading the bots offer prices and no
-trade happens.
+The two market bots still trade each other in a company no team is trading. Once a team has sent an order
+there in the last 5 minutes, the bots trade that company with each other at most once in 5 minutes.

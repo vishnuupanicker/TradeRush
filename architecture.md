@@ -121,7 +121,7 @@ standings. Going back or restarting drops the copy. The browser turns it into a 
 | `marginCallService` | Finds teams below the maintenance ratio and closes positions |
 | `marks` | The mark of each company, worked out once per change of its trades |
 | `haltService` | Circuit breaker, price band and manual halts |
-| `botService` | The momentum and contrarian bots, sized once from the teams that are not suspended; neither's order ever fills the other's (`sharesFromTeams`), so only teams' trading moves a price; `snapshot()` feeds the organizer's Bots page |
+| `botService` | The momentum and contrarian bots, sized once from the teams that are not suspended; while teams trade a company the two fill each other at most once in `BOT_PAIR_GAP_MS` (`sharesFromTeams`); `snapshot()` feeds the organizer's Bots page |
 | `groupService` | Breaks, merges and splits |
 | `feedService` | News, rumours, dividends |
 | `organizerStateService` | The organizer console's snapshot, at most once a second, including the count of unsaved writes (pushed until it reaches zero) |
